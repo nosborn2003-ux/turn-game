@@ -15,8 +15,9 @@
       color: #eef1f5;
     }
     main { max-width: 820px; margin: 0 auto; }
-    .title { display: flex; justify-content: center; align-items: center; gap: 16px; margin-bottom: 16px; }
+    .title { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; margin-bottom: 16px; }
     h1 { margin: 0; font-size: 1.6rem; }
+    #streak { font-size: 0.9rem; font-weight: 600; }
     .layout { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 20px; }
 
     .board-wrap { position: relative; }
@@ -46,6 +47,8 @@
     .tile.reachable { background: #3c6496; }
     .tile.in-range { background: #7c3540; }
     .tile.in-every-range { background: #b8404a; }
+    .tile.threatened, .tile.threatened:hover:enabled { background: #96602a; }
+    .tile.reachable.threatened,
     .tile.reachable.in-range { box-shadow: inset 0 0 0 2px #5b8bc7; }
     .tile.reachable:hover:enabled, .tile.reachable:focus-visible { background: #5b8bc7; }
     .tile.active { box-shadow: inset 0 0 0 2px #f2c14e; }
@@ -59,6 +62,7 @@
       border-radius: 50%;
       box-shadow: 0 0 12px 4px currentColor;
     }
+    .walker { font-size: 1.5rem; line-height: 1; }
     .floating-text { font-weight: 700; text-shadow: 0 0 4px #000, 0 0 4px #000; white-space: nowrap; }
 
     /* Match the battle column's height; the log scrolls instead of stretching it. */
@@ -164,6 +168,7 @@
   <main>
     <div class="title">
       <h1>Turn Game</h1>
+      <span id="streak"></span>
       <button id="key-button" popovertarget="stat-key">❔ Key</button>
     </div>
 

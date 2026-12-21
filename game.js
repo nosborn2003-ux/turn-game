@@ -44,17 +44,8 @@ const FIGHTERS = {
   },
 };
 
-// Rocks block both movement and attacks.
-const ROCKS = [
-  { row: 2, col: 2 },
-  { row: 3, col: 6 },
-  { row: 3, col: 7 },
-  { row: 4, col: 4 },
-  { row: 5, col: 5 },
-  { row: 6, col: 2 },
-  { row: 6, col: 3 },
-  { row: 7, col: 7 },
-];
+// Rocks block both movement and attacks. They are placed at random each game.
+const ROCK_COUNT = 8;
 
 // The emoji shown for each stat, and its explanation in the key.
 const STATS = {
@@ -67,6 +58,8 @@ const STATS = {
 
 const GRID_SIZE = 10;
 const ENEMY_DELAY_MS = 500;
+const STEP_MS = 130; // time to walk one tile
+const STREAK_KEY = "turn-game-streak"; // where the browser saves the win streak
 
 const TURN_ORDER = Object.keys(FIGHTERS);
 const ENEMIES = TURN_ORDER.filter((id) => id !== "player");
@@ -77,21 +70,26 @@ const statusEl = document.getElementById("status");
 const attacksEl = document.getElementById("attacks");
 const endTurnEl = document.getElementById("end-turn");
 const restartEl = document.getElementById("restart");
+const streakEl = document.getElementById("streak");
 const logEl = document.getElementById("log");
 const statKeyEl = document.getElementById("stat-key-list");
 
+let rocks; // tiles with a rock on them
 let health;
 let position;
 let round; // goes up each time the player's turn comes round
 let turn; // id of the fighter whose turn it is, or "over"
 let targetId; // the enemy the player's attacks are aimed at
 let hasMoved; // whether the current fighter has used its move this turn
-let isAttacking; // true while an attack animation is playing
+let isAnimating; // true while a move or attack animation is playing
+let walkingId; // the fighter whose move is being animated, or null
+let streak = loadStreak(); // wins in a row: { current, best }
 let turnLogEl; // the current turn's list of messages in the battle log
 
 // ---- Turns ----
 
 function startGame() {
+  rocks = generateRocks();
   health = {};
   position = {};
   for (const [id, fighter] of Object.entries(FIGHTERS)) {
@@ -99,7 +97,8 @@ function startGame() {
     position[id] = fighter.start;
   }
   targetId = null;
-  isAttacking = false;
+  isAnimating = false;
+  walkingId = null;
   round = 0;
   logEl.replaceChildren();
   startTurn("player");
@@ -132,7 +131,29 @@ function isAlive(fighterId) {
 }
 
 function canPlayerAct() {
-  return turn === "player" && !isAttacking;
+  return turn === "player" && !isAnimating;
+}
+
+// ---- Win streak ----
+
+function loadStreak() {
+  try {
+    const { current, best } = JSON.parse(localStorage.getItem(STREAK_KEY));
+    if (Number.isInteger(current) && Number.isInteger(best)) return { current, best };
+  } catch {
+    // Nothing saved yet, or the browser blocks storage.
+  }
+  return { current: 0, best: 0 };
+}
+
+function recordResult(won) {
+  const current = won ? streak.current + 1 : 0;
+  streak = { current, best: Math.max(streak.best, current) };
+  try {
+    localStorage.setItem(STREAK_KEY, JSON.stringify(streak));
+  } catch {
+    // The streak still counts until the page is closed.
+  }
 }
 
 // ---- Grid ----
@@ -154,7 +175,7 @@ function tileElement({ row, col }) {
 }
 
 function isRock(tile) {
-  return ROCKS.some((rock) => sameTile(rock, tile));
+  return rocks.some((rock) => sameTile(rock, tile));
 }
 
 // Whether the straight line between the centres of two tiles passes through
@@ -177,7 +198,7 @@ function lineCrossesTile(from, to, tile) {
 }
 
 function hasClearShot(from, to) {
-  return !ROCKS.some((rock) => lineCrossesTile(from, to, rock));
+  return !rocks.some((rock) => lineCrossesTile(from, to, rock));
 }
 
 // Ids of the fighter's attacks that can hit tile `to` from tile `from`.
@@ -194,10 +215,11 @@ function playerAttacksOn(enemyId) {
 }
 
 // Every tile that can be walked to from `start`, nearest first, with the
-// number of steps it takes. Rocks and the `blocked` tiles are in the way.
+// number of steps it takes and the tile walked from (`previous`). Rocks and the `blocked` tiles are in the way.
 function walkableTiles(start, maxSteps = Infinity, blocked = []) {
-  const found = [{ ...start, steps: 0 }];
-  for (const { row, col, steps } of found) {
+  const found = [{ ...start, steps: 0, previous: null }];
+  for (const current of found) {
+    const { row, col, steps } = current;
     if (steps === maxSteps) break;
     const neighbours = [
       { row: row - 1, col },
@@ -209,11 +231,34 @@ function walkableTiles(start, maxSteps = Infinity, blocked = []) {
       const onGrid = tile.row >= 0 && tile.row < GRID_SIZE && tile.col >= 0 && tile.col < GRID_SIZE;
       const isBlocked = isRock(tile) || blocked.some((other) => sameTile(other, tile));
       if (onGrid && !isBlocked && !found.some((other) => sameTile(other, tile))) {
-        found.push({ ...tile, steps: steps + 1 });
+        found.push({ ...tile, steps: steps + 1, previous: current });
       }
     }
   }
   return found;
+}
+
+// Picks random tiles for the rocks, leaving space around each fighter's start
+// and making sure no part of the grid is walled off.
+function generateRocks() {
+  const starts = Object.values(FIGHTERS).map((fighter) => fighter.start);
+  const free = [];
+  for (let index = 0; index < GRID_SIZE * GRID_SIZE; index++) {
+    const tile = tileAt(index);
+    if (starts.every((start) => distance(start, tile) > 1)) free.push(tile);
+  }
+
+  rocks = []; // so that last game's rocks do not get in the way
+  while (true) {
+    const candidates = [...free];
+    const picked = [];
+    while (picked.length < ROCK_COUNT) {
+      const index = Math.floor(Math.random() * candidates.length);
+      picked.push(...candidates.splice(index, 1));
+    }
+    const openTiles = GRID_SIZE * GRID_SIZE - ROCK_COUNT;
+    if (walkableTiles(starts[0], Infinity, picked).length === openTiles) return picked;
+  }
 }
 
 // Tiles the fighter can be on after moving, starting with its current one.
@@ -223,13 +268,44 @@ function reachableTiles(fighterId) {
   return walkableTiles(position[fighterId], FIGHTERS[fighterId].moveRange, blocked);
 }
 
+// Tiles the enemy could attack on its next turn, wherever the others go.
+function threatenedTiles(enemyId) {
+  const stops = walkableTiles(position[enemyId], FIGHTERS[enemyId].moveRange);
+  return [...boardEl.children]
+    .map((_, index) => tileAt(index))
+    .filter((tile) => stops.some((stop) => attacksReaching(enemyId, stop, tile).length > 0));
+}
+
 // ---- Actions ----
 
-function moveFighter(fighterId, { row, col, steps }) {
+// Walks the fighter to a tile found by reachableTiles, then calls `onArrival`.
+function moveFighter(fighterId, destination, onArrival) {
+  const { row, col, steps } = destination;
   hasMoved = true;
-  if (steps === 0) return;
+  if (steps === 0) {
+    onArrival();
+    return;
+  }
+
+  const path = [];
+  for (let tile = destination; tile !== null; tile = tile.previous) path.unshift(tile);
   position[fighterId] = { row, col };
   log(`${FIGHTERS[fighterId].name} moves ${steps} ${steps === 1 ? "tile" : "tiles"}.`);
+  if (prefersReducedMotion()) {
+    onArrival();
+    return;
+  }
+
+  isAnimating = true;
+  walkingId = fighterId;
+  render();
+  const walker = showWalk(fighterId, path);
+  setTimeout(() => {
+    walker.remove();
+    isAnimating = false;
+    walkingId = null;
+    onArrival();
+  }, steps * STEP_MS);
 }
 
 function performAttack(attackerId, attackId, victimId) {
@@ -238,11 +314,11 @@ function performAttack(attackerId, attackId, victimId) {
   const to = position[victimId];
   const duration = 200 + 60 * distance(from, to);
 
-  isAttacking = true;
+  isAnimating = true;
   render();
   showProjectile(from, to, attack, duration);
   setTimeout(() => {
-    isAttacking = false;
+    isAnimating = false;
     resolveAttack(attackerId, attack, victimId);
   }, duration);
 }
@@ -266,6 +342,7 @@ function resolveAttack(attackerId, attack, victimId) {
     endTurn();
   } else {
     turn = "over";
+    recordResult(isAlive("player"));
     render();
   }
 }
@@ -276,13 +353,14 @@ function playerMove(tile) {
   if (!canPlayerAct() || hasMoved) return;
   const destination = reachableTiles("player").find((other) => sameTile(other, tile));
   if (!destination || destination.steps === 0) return;
-  moveFighter("player", destination);
-  updateTarget();
-  if (ENEMIES.some((id) => playerAttacksOn(id).length > 0)) {
-    render();
-  } else {
-    endTurn(); // Nothing left to do this turn.
-  }
+  moveFighter("player", destination, () => {
+    updateTarget();
+    if (ENEMIES.some((id) => playerAttacksOn(id).length > 0)) {
+      render();
+    } else {
+      endTurn(); // Nothing left to do this turn.
+    }
+  });
 }
 
 function playerAttack(attackId) {
@@ -315,13 +393,14 @@ function updateTarget() {
 // ---- Enemies ----
 
 function enemyMove() {
-  moveFighter(turn, chooseEnemyTile(turn));
-  render();
-  if (attacksReaching(turn, position[turn], position.player).length > 0) {
-    setTimeout(enemyAttack, ENEMY_DELAY_MS);
-  } else {
-    endTurn();
-  }
+  moveFighter(turn, chooseEnemyTile(turn), () => {
+    render();
+    if (attacksReaching(turn, position[turn], position.player).length > 0) {
+      setTimeout(enemyAttack, ENEMY_DELAY_MS);
+    } else {
+      endTurn();
+    }
+  });
 }
 
 function chooseEnemyTile(enemyId) {
@@ -347,6 +426,10 @@ function enemyAttack() {
 
 // ---- Effects ----
 
+function prefersReducedMotion() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function tileCentre(tile) {
   const el = tileElement(tile);
   return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
@@ -362,8 +445,21 @@ function showEffect(className, { x, y }, keyframes, options) {
   return el;
 }
 
+function showWalk(fighterId, path) {
+  const start = tileCentre(path[0]);
+  const keyframes = path.map((tile) => {
+    const { x, y } = tileCentre(tile);
+    return { transform: `translate(-50%, -50%) translate(${x - start.x}px, ${y - start.y}px)` };
+  });
+  const duration = (path.length - 1) * STEP_MS;
+  // The caller removes the walker on arrival; endDelay keeps it visible until then.
+  const el = showEffect("walker", start, keyframes, { duration, endDelay: 1000, fill: "forwards" });
+  el.textContent = FIGHTERS[fighterId].sprite;
+  return el;
+}
+
 function showProjectile(from, to, attack, duration) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (prefersReducedMotion()) return;
   const start = tileCentre(from);
   const end = tileCentre(to);
   const el = showEffect(
@@ -448,7 +544,7 @@ function createAttackStats(fighter, attack) {
 function render() {
   renderCards();
   renderBoard();
-  renderRangePreview();
+  renderPreviews();
   renderControls();
 }
 
@@ -487,7 +583,7 @@ function renderBoard() {
     if (isRock(tile)) label += ", rock";
     if (isReachable) label += ", move here";
 
-    tileEl.textContent = occupant ? FIGHTERS[occupant].sprite : "";
+    tileEl.textContent = occupant && occupant !== walkingId ? FIGHTERS[occupant].sprite : "";
     tileEl.setAttribute("aria-label", label);
     tileEl.disabled = !(isReachable || (isEnemy && canPlayerAct()));
     tileEl.classList.toggle("rock", isRock(tile));
@@ -498,18 +594,36 @@ function renderBoard() {
   });
 }
 
-// While the player points at a tile to move to, shows in red what could be
-// attacked from there. Tiles every attack can reach are a stronger red.
-function renderRangePreview() {
-  const hovered = boardEl.querySelector(".reachable:hover") ?? boardEl.querySelector(".reachable:focus-visible");
-  const from = hovered && tileAt([...boardEl.children].indexOf(hovered));
-  const attackCount = Object.keys(FIGHTERS.player.attacks).length;
+// Previews what the player is pointing at, with the mouse or else the keyboard:
+// - a tile to move to: in red, what could be attacked from there (a stronger
+//   red where every attack reaches)
+// - an enemy or its card: in orange, where it could attack on its next turn
+function renderPreviews() {
+  const tileEls = [...boardEl.children];
+  let from = null;
+  let threatened = [];
 
-  [...boardEl.children].forEach((tileEl, index) => {
+  if (canPlayerAct()) {
+    for (const state of [":hover", ":focus-visible"]) {
+      const enemyId = ENEMIES.find(
+        (id) =>
+          isAlive(id) &&
+          (tileElement(position[id]).matches(state) || document.getElementById(`card-${id}`).matches(state))
+      );
+      const moveEl = boardEl.querySelector(`.reachable${state}`);
+      if (enemyId) threatened = threatenedTiles(enemyId);
+      if (moveEl) from = tileAt(tileEls.indexOf(moveEl));
+      if (enemyId || moveEl) break;
+    }
+  }
+
+  const attackCount = Object.keys(FIGHTERS.player.attacks).length;
+  tileEls.forEach((tileEl, index) => {
     const tile = tileAt(index);
     const count = from && !sameTile(from, tile) ? attacksReaching("player", from, tile).length : 0;
     tileEl.classList.toggle("in-range", count > 0);
     tileEl.classList.toggle("in-every-range", count === attackCount);
+    tileEl.classList.toggle("threatened", threatened.some((other) => sameTile(other, tile)));
   });
 }
 
@@ -536,6 +650,7 @@ function renderControls() {
     button.querySelector(".problem").textContent = problem;
     button.disabled = !attacks.includes(id);
   }
+  streakEl.textContent = `🔥 Streak ${streak.current} · Best ${streak.best}`;
   endTurnEl.disabled = !canPlayerAct();
   endTurnEl.hidden = turn === "over";
   restartEl.hidden = turn !== "over";
@@ -557,7 +672,7 @@ for (let index = 0; index < GRID_SIZE * GRID_SIZE; index++) {
   tileEl.className = "tile";
   tileEl.addEventListener("click", () => onTileClick(tileAt(index)));
   for (const type of ["mouseenter", "mouseleave", "focus", "blur"]) {
-    tileEl.addEventListener(type, renderRangePreview);
+    tileEl.addEventListener(type, renderPreviews);
   }
   boardEl.append(tileEl);
 }
@@ -580,6 +695,8 @@ for (const [id, fighter] of Object.entries(FIGHTERS)) {
       row.append(attack.name, createAttackStats(fighter, attack));
       card.append(row);
     }
+    card.addEventListener("mouseenter", renderPreviews);
+    card.addEventListener("mouseleave", renderPreviews);
     logEl.before(card);
   }
 }
