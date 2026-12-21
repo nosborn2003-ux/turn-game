@@ -1,18 +1,29 @@
 # Turn Game
 
-A simple turn-based battle in the browser: you against an ogre on a 10 x 10 grid. Open `index.html` to play; there is nothing to install or build.
+A simple turn-based battle in the browser: you against an ogre and an archer on a 10 x 10 grid. Open `index.html` to play; there is nothing to install or build.
 
-You go first. On your turn you can move once, by clicking a blue tile, and then attack if the ogre is in range. Attacking ends your turn.
+## How to play
 
-Rocks block movement and attacks: you can't walk through them, or attack when one is in a straight line between you and the ogre.
+You go first, then each living enemy takes a turn. Defeat both enemies to win.
 
-| Stat | Meaning |
-| --- | --- |
-| Health | A fighter at 0 health loses |
-| Attack | Base damage |
-| Move range | How many tiles the fighter can move per turn |
+On your turn:
+
+1. Move once by clicking a blue tile (optional). Point at a blue tile to see in red what you could attack from there. Every attack reaches the brighter red tiles; only Quick Strike reaches the darker ones.
+2. Attack. Your target has a red outline; click another enemy to switch. Attacking ends your turn.
+
+Rocks block movement and attacks: nobody can walk through them, or attack when one is in a straight line between attacker and target.
 
 Tiles are counted horizontally and vertically, so a diagonal neighbour is 2 tiles away.
+
+## Stats
+
+In the game, stats are shown as emojis; the **Key** button at the top explains them.
+
+| Fighter | Health | Attack | Move range |
+| --- | --- | --- | --- |
+| Hero | 100 | 12 | 3 |
+| Ogre | 80 | 12 | 3 |
+| Archer | 18 | 6 | 3 |
 
 | Attack | Damage | Chance to hit | Range |
 | --- | --- | --- | --- |
@@ -20,7 +31,8 @@ Tiles are counted horizontally and vertically, so a diagonal neighbour is 2 tile
 | Hero: Heavy Blow | 2x attack | 60% | 1 tile |
 | Ogre: Quick Strike | 1x attack | 100% | 1 tile |
 | Ogre: Heavy Blow | 2x attack | 60% | 1 tile |
+| Archer: Arrow | 1x attack | 80% | 6 tiles |
 
-The ogre walks towards you until it is in range, then picks an attack at random.
+The ogre walks towards you and picks an attack at random. The archer shoots from as far away as it can.
 
-Fighter stats, attacks and rock positions are at the top of `game.js`.
+Fighters, attacks and rock positions are at the top of `game.js`.
