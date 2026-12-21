@@ -44,6 +44,10 @@ let isAnimating; // true while a move or attack animation is playing
 let movingIds; // the fighters being animated, which are hidden from their tiles
 let turnLogEl; // the current turn's list of messages in the battle log
 
+// Touch screens cannot hover, so there the first tap on a tile previews it.
+let isTouch = false; // whether the last input was a touch
+let tappedTile; // the tile being previewed, or null
+
 // ---- Runs and levels ----
 
 function startRun() {
@@ -157,6 +161,7 @@ function saveRecords(changes) {
 function startTurn(fighterId) {
   turn = fighterId;
   hasMoved = false;
+  tappedTile = null;
   if (turn === "player") {
     round++;
     for (const id of Object.keys(cooldowns)) cooldowns[id] = Math.max(0, cooldowns[id] - 1);
@@ -416,6 +421,7 @@ function pushBack(attackerId, tiles, victimIds, onDone) {
 // Walks the fighter to a tile found by reachableTiles, then calls `onArrival`.
 function moveFighter(fighterId, destination, onArrival) {
   hasMoved = true;
+  tappedTile = null;
   const path = [];
   for (let tile = destination; tile !== null; tile = tile.previous) path.unshift(tile);
   if (path.length > 1) {
@@ -878,24 +884,15 @@ function renderBoard() {
   });
 }
 
-// Previews what the player is pointing at, with the mouse or else the keyboard:
+// Previews the tile the player is pointing at or has tapped:
 // - a tile to move to: in red, what could be attacked from there (a stronger
 //   red where every attack reaches)
 // - an enemy, on the board or its card: in orange, where it could attack next turn
 function renderPreviews() {
   const tileEls = [...boardEl.children];
-  let from = null;
-  let threatened = [];
-
-  if (canPlayerAct()) {
-    for (const state of [":hover", ":focus-visible"]) {
-      const enemyId = enemyIds().find((id) => isAlive(id) && isPointedAt(id, state));
-      const moveEl = boardEl.querySelector(`.reachable${state}`);
-      if (enemyId) threatened = threatenedTiles(enemyId);
-      if (moveEl) from = tileAt(tileEls.indexOf(moveEl));
-      if (enemyId || moveEl) break;
-    }
-  }
+  const { enemyId, moveTile } = canPlayerAct() ? pointedAt() : {};
+  const threatened = enemyId ? threatenedTiles(enemyId) : [];
+  const from = moveTile ?? null;
 
   const attackCount = readyAttacks("player").length;
   tileEls.forEach((tileEl, index) => {
@@ -905,7 +902,24 @@ function renderPreviews() {
     tileEl.classList.toggle("in-range", count > 0);
     tileEl.classList.toggle("in-every-range", count > 0 && count === attackCount);
     tileEl.classList.toggle("threatened", includesTile(threatened, tile));
+    tileEl.classList.toggle("tapped", isTouch && from !== null && sameTile(from, tile));
   });
+}
+
+// The enemy or the tile to move to that the player is pointing at, if any.
+function pointedAt() {
+  if (isTouch) {
+    if (!tappedTile) return {};
+    const occupant = livingFighterAt(tappedTile);
+    return occupant ? { enemyId: occupant } : { moveTile: tappedTile };
+  }
+  for (const state of [":hover", ":focus-visible"]) {
+    const enemyId = enemyIds().find((id) => isAlive(id) && isPointedAt(id, state));
+    if (enemyId) return { enemyId };
+    const moveEl = boardEl.querySelector(`.reachable${state}`);
+    if (moveEl) return { moveTile: tileAt([...boardEl.children].indexOf(moveEl)) };
+  }
+  return {};
 }
 
 function isPointedAt(enemyId, state) {
@@ -938,6 +952,7 @@ function statusText() {
   if (outcome === "won") return "🏆 You beat every level!";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
   if (turn !== "player") return `${fighters[turn].name}'s turn...`;
+  if (tappedTile && !livingFighterAt(tappedTile)) return "Tap again to move here";
   const target = `Target: ${fighters[targetId].name}`;
   return hasMoved ? `${target}. Attack or end your turn` : `${target}. Move or attack`;
 }
@@ -966,8 +981,13 @@ function renderUpgrades() {
 
 function onTileClick(tile) {
   const occupant = livingFighterAt(tile);
+  const isSecondTap = tappedTile !== null && sameTile(tappedTile, tile);
+  if (isTouch) tappedTile = tile;
+
   if (occupant && occupant !== "player") {
     selectTarget(occupant);
+  } else if (isTouch && !isSecondTap) {
+    render();
   } else {
     playerMove(tile);
   }
@@ -985,6 +1005,9 @@ for (const tile of allTiles()) {
 for (const { icon, name, meaning } of Object.values(STATS)) {
   statKeyEl.append(createElement("dt", "", `${icon} ${name}`), createElement("dd", "", meaning));
 }
+
+document.addEventListener("pointerdown", (event) => (isTouch = event.pointerType === "touch"), true);
+document.addEventListener("keydown", () => (isTouch = false), true);
 
 endTurnEl.addEventListener("click", () => {
   if (canPlayerAct()) endTurn();

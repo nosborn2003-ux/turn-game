@@ -1,6 +1,6 @@
 # Turn Game
 
-A turn-based tactics game in the browser: fight through six levels on a 10 x 10 grid, getting stronger after each one. Open `index.html` to play; there is nothing to install or build.
+A turn-based tactics game in the browser: fight through six levels on a 10 x 10 grid, getting stronger after each one. Play it at https://nosborn2003-ux.github.io/turn-game/, or open `index.html`; there is nothing to install or build.
 
 ## How to play
 
@@ -10,6 +10,8 @@ On your turn:
 
 1. Move once by clicking a blue tile (optional). Point at a blue tile to see in red what you could attack from there; every attack that is ready reaches the brighter red tiles. Point at an enemy, or its card, to see in orange where it could attack on its next turn.
 2. Attack. Your target has a red outline; click another enemy to switch. Attacking ends your turn.
+
+On a touch screen, tap a blue tile once to preview it and again to move there. Tap an enemy to target it and see where it could attack.
 
 Rocks block movement and attacks, and are placed at random each level. Tiles are counted horizontally and vertically, so a diagonal neighbour is 2 tiles away.
 
