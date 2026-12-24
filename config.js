@@ -92,63 +92,8 @@ const ENEMY_TYPES = {
   },
 };
 
-// Each enemy can override its type's stats, such as `maxHealth`.
-const LEVELS = [
-  {
-    name: "Lone Ogre",
-    hint: "It only hits what's next to it.",
-    enemies: [{ type: "ogre", maxHealth: 40, start: { row: 1, col: 5 } }],
-  },
-  {
-    name: "Crossfire",
-    hint: "Use the rocks as cover and chase the archers down.",
-    enemies: [
-      { type: "archer", start: { row: 1, col: 1 } },
-      { type: "archer", start: { row: 0, col: 5 } },
-      { type: "archer", start: { row: 1, col: 8 } },
-    ],
-  },
-  {
-    name: "Sword and Bow",
-    hint: "Can you deal with one before the other gets to you?",
-    enemies: [
-      { type: "ogre", start: { row: 1, col: 4 } },
-      { type: "archer", start: { row: 0, col: 8 } },
-    ],
-  },
-  {
-    name: "Goblin Swarm",
-    hint: "Weak and fast. Don't get surrounded.",
-    enemies: [
-      { type: "goblin", start: { row: 1, col: 1 } },
-      { type: "goblin", start: { row: 0, col: 3 } },
-      { type: "goblin", start: { row: 1, col: 4 } },
-      { type: "goblin", start: { row: 1, col: 5 } },
-      { type: "goblin", start: { row: 0, col: 6 } },
-      { type: "goblin", start: { row: 1, col: 8 } },
-    ],
-  },
-  {
-    name: "Field Medic",
-    hint: "The healer undoes your work. Get to it first.",
-    enemies: [
-      { type: "ogre", start: { row: 2, col: 4 } },
-      { type: "healer", start: { row: 0, col: 5 } },
-    ],
-  },
-  {
-    name: "The Dragon",
-    hint: "Dodge the fire, and win before you run out of ground.",
-    enemies: [
-      { type: "dragon", start: { row: 1, col: 5 } },
-      { type: "goblin", start: { row: 1, col: 2 } },
-      { type: "goblin", start: { row: 1, col: 8 } },
-    ],
-  },
-];
-
 // The practice run. Its rocks and upgrade choices are fixed, so that they fit the
-// hints in game.js.
+// hints in game.js. Enemies can override their type's stats, such as `maxHealth`.
 const TUTORIAL_LEVELS = [
   {
     name: "Practice Ogre",
@@ -181,27 +126,30 @@ const TUTORIAL_LEVELS = [
   },
 ];
 
-// Endless mode makes its own levels. Each has a budget to spend on enemies, which
-// grows, and from then on so do the enemies' health and attack.
-const ENDLESS = {
-  firstBudget: 4,
-  budgetPerLevel: 0.6,
+// How the levels of a run are made. Each has a budget to spend on enemies, which
+// grows with every level, and later so do the enemies' health and attack. Every
+// chapter ends with the boss.
+const RUN = {
+  chapterLength: 6,
+  firstBudget: 8,
+  budgetPerLevel: 0.4,
   maxBudget: 30,
   maxEnemies: 10,
   enemies: {
-    ogre: { cost: 5, max: 2 },
-    archer: { cost: 3, max: 4 },
-    goblin: { cost: 2, max: 6 },
-    healer: { cost: 3, max: 1 },
+    // `from` is the first level with that enemy, which always has at least one.
+    ogre: { cost: 5, max: 2, from: 1 },
+    archer: { cost: 3, max: 4, from: 2 },
+    goblin: { cost: 2, max: 6, from: 3 },
+    healer: { cost: 3, max: 1, from: 4 },
   },
   // Its fire already makes long fights hard, so it grows more slowly.
-  boss: { type: "dragon", cost: 8, every: 6, growthShare: 0.4 },
-  steadyLevels: 3, // before enemies start to grow
-  healthGrowth: 0.08, // per level, as a share of their usual health
-  attackGrowth: 0.05,
+  boss: { type: "dragon", cost: 7, growthShare: 0.3 },
+  steadyLevels: 6, // before enemies start to grow
+  healthGrowth: 0.1, // per level, as a share of their usual health
+  attackGrowth: 0.07,
   // Enemies are left out of a level if they would do more damage than this many
   // times the hero's full health, when fought head-on.
-  maxToll: 4,
+  maxToll: 6,
 };
 
 // Rocks block both movement and attacks. They are placed at random each level.

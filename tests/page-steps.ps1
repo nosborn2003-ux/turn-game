@@ -1,6 +1,6 @@
 # The usual page check: the main path through the game, on a computer and a phone.
 function Get-ById($id) { "document.getElementById('$id')" }
-$state = 'JSON.stringify([difficulty, isEndless, level, position, rocks, health, round])'
+$state = 'JSON.stringify([difficulty, level, position, rocks, health, round])'
 
 Assert-Js 'opens on the start page' '!homeEl.hidden && gameEl.hidden && continueEl.hidden'
 Save-Shot 'start'
@@ -32,18 +32,27 @@ Update-Page
 Send-Click 'continueEl'
 if ((Get-Js $state) -eq $before) { 'PASS a reload keeps the run' } else { $script:failed++; 'FAIL a reload keeps the run' }
 
-# Endless mode on a phone
+# The chapter pop-up
+[void](Get-Js 'writeSaved(MET_KEY, Object.keys(ENEMY_TYPES)); ownedUpgrades = ["blade", "leap", "leap", "boots", "cleave"]; buildHero(); startLevel(5); enemyIds().forEach((id) => (health[id] = 0)); checkLevelOver()')
+Wait-Js 'popupEl.open'
+Assert-Js 'defeating the dragon completes the chapter' 'document.getElementById("popup-title").textContent.includes("Chapter 1 complete")'
+Save-Shot 'chapter'
+Close-Popup
+Send-Click 'upgradesEl.children[0]'
+Assert-Js 'the run goes on to level 7' 'levelIndex === 6 && canPlayerAct()'
+
+# On a phone
 Set-Phone
-[void](Get-Js 'writeSaved(MET_KEY, Object.keys(ENEMY_TYPES)); showHome()')
+[void](Get-Js 'showHome()')
 Save-Shot 'phone-start'
-Send-Tap (Get-ById 'start-endless')
-Assert-Js 'endless mode starts' 'isEndless && canPlayerAct()'
+Send-Tap (Get-ById 'start')
+Assert-Js 'a run starts on a phone' 'levelIndex === 0 && canPlayerAct()'
 Assert-Js 'the attacks fit on a small phone' 'attacksEl.getBoundingClientRect().bottom <= innerHeight'
 Assert-Js 'nothing is wider than the screen' 'document.documentElement.scrollWidth <= innerWidth'
 $before = Get-Js 'JSON.stringify(position.player)'
 [void](Get-Js 'window.goal = reachableTiles("player").find((tile) => tile.steps === 1)')
 Send-Tap 'tileElement(goal)'
 Assert-Js 'the first tap only previews' "JSON.stringify(position.player) === '$before' && !hasMoved"
-Save-Shot 'phone-endless'
+Save-Shot 'phone-run'
 Send-Tap 'tileElement(goal)'
 Assert-Js 'the second tap moves' 'sameTile(position.player, goal)'

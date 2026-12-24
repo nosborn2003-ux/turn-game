@@ -171,8 +171,11 @@
       border-radius: 10px;
       font-size: 0.9rem;
     }
-    #summary dt { color: #9aa5b5; }
-    #summary dd { margin: 0; font-weight: 600; }
+    #summary dt, .panel .summary dt { font-weight: 400; color: #9aa5b5; }
+    #summary dd, .panel .summary dd { margin: 0; font-weight: 600; }
+    .panel .summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; font-size: 0.9rem; }
+    #popup .summary dt { display: block; font-size: inherit; }
+    #popup .summary dd { margin: 0; }
     #status { min-height: 1.5em; margin: 12px 0; text-align: center; font-weight: 600; }
     #attacks, #upgrades { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
     button {
@@ -308,9 +311,8 @@
         <label for="difficulty">Difficulty</label>
         <select id="difficulty" aria-describedby="difficulty-text"></select>
         <p id="difficulty-text"></p>
-        <button id="start">Start new run<small>Six levels, with a dragon at the end</small></button>
-        <button id="start-endless">Endless mode<small>Random levels that keep getting harder</small></button>
-        <p id="replace-note">Either one replaces the run you have in progress.</p>
+        <button id="start">Start new run<small>How many dragons can you defeat?</small></button>
+        <p id="replace-note">This replaces the run you have in progress.</p>
       </form>
       <div class="settings">
         <label><input type="checkbox" data-setting="sound"> Sound effects</label>

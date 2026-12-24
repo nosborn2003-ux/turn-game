@@ -70,8 +70,9 @@ function Set-Phone($width = 360, $height = 640) {
   Start-Sleep -Milliseconds 300
 }
 function Update-Page {
+  [void](Get-Js 'window.isOldPage = true')
   [void](Invoke-Cdp 'Page.reload' @{})
-  Start-Sleep -Milliseconds 800
+  Wait-Js '!window.isOldPage && document.readyState === "complete"' 20
   [void](Get-Js 'window.errors = []; window.onerror = (message) => errors.push(message)')
 }
 # A pop-up's button ignores clicks for 0.7 seconds.

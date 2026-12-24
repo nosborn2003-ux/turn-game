@@ -1,6 +1,6 @@
 # Watch Your Step, Wizard
 
-A turn-based tactics game in the browser: fight through six levels on a 10 x 10 grid, getting stronger after each one. Play it at https://nosborn2003-ux.github.io/turn-game/, or open `index.html`; there is nothing to install or build.
+A turn-based tactics game in the browser: fight through random levels on a 10 x 10 grid, getting stronger after each one, and see how many dragons you can defeat. Play it at https://nosborn2003-ux.github.io/turn-game/, or open `index.html`; there is nothing to install or build.
 
 ## How to play
 
@@ -19,20 +19,17 @@ In the game, stats are shown as emojis; the **Help** button at the top explains 
 
 ## A run
 
-| Level | Enemies |
-| --- | --- |
-| 1. Lone Ogre | A weakened ogre |
-| 2. Crossfire | 3 archers |
-| 3. Sword and Bow | Ogre and archer |
-| 4. Goblin Swarm | 6 goblins |
-| 5. Field Medic | Ogre and healer |
-| 6. The Dragon | Dragon and 2 goblins |
+Every level is made at random, and a run goes on until you are defeated. The first levels bring in the enemies one at a time: ogres, then archers, goblins and healers. Groups get bigger as you go.
+
+Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and you choose from special upgrades. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
+
+Any level that looks far too hard for your upgrades has enemies removed until it is fair. The numbers are under `RUN` in `config.js`.
 
 The first time you meet each kind of enemy, a pop-up explains what it does.
 
 - **Ogre:** walks up to you and hits hard, but can miss.
 - **Archer:** shoots from as far away as it can.
-- **Goblin:** fast, but falls to a single hit.
+- **Goblin:** fast, but falls to a single hit at first.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
 - **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
 
@@ -40,19 +37,13 @@ Your health carries over between levels. After each one you heal and choose one 
 
 A run ends with a summary of how far you got, what defeated you, and your upgrades.
 
-## Endless mode
-
-Random levels, one after another, until you are defeated. There are more enemies over time, and a dragon every sixth level. From level 4, enemies also gain 8% health and 5% attack per level (dragons grow more slowly). Any level that looks too hard for your upgrades has enemies removed until it is fair.
-
-The numbers are under `ENDLESS` in `config.js`.
-
 ## Saving
 
-Your progress is saved in the browser you play in: the current run, the highest level you have reached in each mode, the number of runs you have won (🏆), and your settings. There is one run in progress at a time, whichever the mode. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
+Your progress is saved in the browser you play in: the current run, the highest level you have reached, the number of dragons you have defeated (🐲), and your settings. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
 
 ## Start page and settings
 
-Choose a difficulty on the start page and start a new run or endless mode, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
+Choose a difficulty on the start page and start a new run, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
 
 Both places have these settings:
 
@@ -69,7 +60,7 @@ To play it like an app on a phone, open the online version and choose **Add to H
 
 ## Code
 
-- `config.js`: fighters, levels (including the tutorial's), upgrades and difficulties. Change these to rebalance the game or add your own.
+- `config.js`: fighters, how levels are made, the tutorial's levels, upgrades and difficulties. Change these to rebalance the game or add your own.
 - `game.js`: the rules, enemy behaviour and page.
 - `sound.js`: the sound effects, generated in code.
 - `manifest.webmanifest` and `icons/`: the name and icon used on a phone's home screen.

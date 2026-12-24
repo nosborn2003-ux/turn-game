@@ -14,10 +14,10 @@ const until = (f) => { let n = 0; while (!f() && n++ < 500) step(); };
 const mine = () => until(() => canPlayerAct() || turn === "over");
 // Custom fight: put({ogre:[r,c]}, [r,c], upgrades)
 function put(enemies, player, ups = [], keepRocks = true) {
-  pending = []; Math.random = REAL; isTutorial = isEndless = false; levels = LEVELS; ownedUpgrades = [...ups]; buildHero();
-  const saved = LEVELS[0];
-  LEVELS[0] = { name: "T", hint: "h", enemies: enemies.map(([type, r, c, extra]) => ({ type, start: P(r, c), ...extra })) };
-  startLevel(0); LEVELS[0] = saved;
+  pending = []; Math.random = REAL; isTutorial = false; ownedUpgrades = [...ups]; buildHero();
+  const generate = generateLevel;
+  generateLevel = () => ({ name: "T", hint: "h", enemies: enemies.map(([type, r, c, extra]) => ({ type, start: P(r, c), ...extra })) });
+  startLevel(0); generateLevel = generate;
   if (keepRocks) rocks = FIX;
   position.player = P(...player); targetId = null; startTurn("player");
 }
@@ -26,10 +26,6 @@ try {
   localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; startRun();
   // setup
   ok("starts at level 1", levelIndex === 0 && turn === "player" && !attacksEl.hidden && upgradesEl.hidden && restartEl.hidden);
-  let bad = 0;
-  LEVELS.forEach((l, i) => { for (let k = 0; k < 150; k++) { hero = structuredClone(HERO); health = { player: 100 }; startLevel(i); pending = [];
-    if (rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || Object.values(position).some((p) => rocks.some((r) => distance(r, p) <= 1))) bad++; } });
-  ok("900 random maps valid across all levels", bad === 0);
 
   // basics
   put([["ogre", 9, 5]], [9, 0]); ok("quick only at 5", !btn("quick").disabled && btn("heavy").disabled);
@@ -89,12 +85,14 @@ try {
   const clear = () => { const ids = enemyIds(); ids.slice(1).forEach((i) => (health[i] = 0)); health[ids[0]] = 1; position[ids[0]] = P(9, 6); rocks = []; updateTarget(); render(); btn("quick").click(); step(); };
   health.player = 40; clear(); ok("level cleared, healed 30, 3 choices", outcome === "cleared" && health.player === 70 && upgradesEl.children.length === 3 && !upgradesEl.hidden && attacksEl.hidden && restartEl.hidden && !pending.length);
   let special = 0; for (let k = 0; k < 200; k++) { const c = pickUpgradeChoices(); if (c.length === 3 && new Set(c).size === 3 && c.some((i) => UPGRADES[i].special)) special++; } ok("choices distinct, always one special", special === 200);
-  upgradesEl.children[0].click(); ok("next level keeps health and upgrade", levelIndex === 1 && health.player === 70 && ownedUpgrades.length === 1 && playerCardEl.textContent.includes("Upgrades") && records.bestLevel === 2 && enemyIds().join() === "archer1,archer2,archer3");
+  upgradesEl.children[0].click(); ok("next level keeps health and upgrade", levelIndex === 1 && health.player === 70 + hero.maxHealth - 100 && ownedUpgrades.length === 1 && playerCardEl.textContent.includes("Upgrades") && records.bestLevel === 2 && !!fighters.archer1);
   while (levelIndex < 5) { clear(); upgradesEl.children[0].click(); }
-  ok("reaches the dragon", fighters.dragon1 && progressEl.textContent === "Level 6/6 · Best 6 · 🏆 0"); clear();
-  ok("run won", outcome === "won" && !summaryEl.hidden && summaryEl.textContent.includes("Health left") && !summaryEl.textContent.includes("Defeated by") && statusEl.textContent.includes("beat every level") && restartEl.textContent === "Start a new run" && !restartEl.hidden && upgradesEl.hidden && records.runsWon === 1);
-  ok("records saved", JSON.stringify(loadRecords()) === '{"bestLevel":6,"runsWon":1,"bestEndless":0}');
-  restartEl.click(); ok("new run resets", levelIndex === 0 && health.player === 100 && ownedUpgrades.length === 0 && hero.attack === 12 && !btn("leap"));
+  ok("reaches the dragon", fighters.dragon1 && progressEl.textContent === "Level 6 · Best 6 · 🐲 0"); ownedUpgrades = ["vitality"]; buildHero(); fighters.player = hero; buildAttackButtons(); health.player = 12; clear(); 
+  ok("dragon ends the chapter: full health, three special choices", outcome === "cleared" && health.player === 115 && upgradeChoices.length === 3 && upgradeChoices.every((id) => UPGRADES[id].special) && statusEl.textContent.includes("Dragon defeated") && summaryEl.hidden && restartEl.hidden && records.dragonsDefeated === 1);
+  while (pending.length) pending.shift()(); const chapterText = popupEl.textContent; ok("chapter pop-up with the run so far", popupEl.open && chapterText.includes("Chapter 1 complete") && chapterText.includes("Dragons defeated1") && chapterText.includes("Level reached6")); popupEl.close();
+  ok("records saved", JSON.stringify(loadRecords()) === '{"bestLevel":6,"dragonsDefeated":1}' && resumeRun() && outcome === "cleared" && upgradeChoices.length === 3);
+  upgradesEl.children[0].click(); ok("the run goes on", levelIndex === 6 && canPlayerAct() && !fighters.dragon1 && progressEl.textContent === "Level 7 · Best 7 · 🐲 1");
+  startRun(); ok("new run resets", levelIndex === 0 && health.player === 100 && ownedUpgrades.length === 0 && hero.attack === 12 && !btn("leap"));
   health.player = 0; checkLevelOver(); ok("loss offers retry", outcome === "lost" && restartEl.textContent === "Try again" && statusEl.textContent === "Defeated on level 1"); localStorage.clear();
 
   // tutorial
@@ -115,8 +113,8 @@ try {
   ok("rocks shield the start", !includesTile(orange, position.player) && includesTile(openOrange, position.player));
   look("archer1"); ok("pop-up 7 end turn", pop("endTurn")); endTurnEl.click(); mine(); const hpT = health.player; flush(); ok("the archer could not shoot, next: " + hint, hpT === 100 && ["goblin", "wait"].includes(hint) && popupEl.open); E$("close-popup").click();
   if (hint === "wait") { endTurnEl.click(); mine(); flush(); E$("close-popup").click(); } ok("goblin is in range by turn 3", hint === "goblin"); selectTarget("goblin1"); btn("quick").click(); mine(); ok("pop-up for the archer", pop("chase"));
-  health.archer1 = 0; checkLevelOver(); render(); ok("tutorial complete", outcome === "won" && tutorialEl.hidden && statusEl.textContent.includes("complete") && (flush(), popupEl.open) && E$("popup-title").textContent.includes("complete") && E$("close-popup").textContent === "Back to start page" && restartEl.hidden && !leaveEl.hidden && !leaveEl.classList.contains("quiet") && summaryEl.hidden && records.runsWon === 0);
-  ok("tutorial leaves the run and records alone", untouched()); popupEl.close(); popupEl.dispatchEvent(new Event("close")); ok("closing the last pop-up goes to the start page", !E$("home").hidden && !isTutorial && !continueEl.hidden); continueEl.click(); ok("the real run continues", !isTutorial && levels === LEVELS && difficulty === "hard" && tutorialEl.hidden && fighters.ogre1.maxHealth === 40 && leaveEl.hidden);
+  health.archer1 = 0; checkLevelOver(); render(); ok("tutorial complete", outcome === "won" && tutorialEl.hidden && statusEl.textContent.includes("complete") && (flush(), popupEl.open) && E$("popup-title").textContent.includes("complete") && E$("close-popup").textContent === "Back to start page" && restartEl.hidden && !leaveEl.hidden && !leaveEl.classList.contains("quiet") && summaryEl.hidden && records.dragonsDefeated === 0);
+  ok("tutorial leaves the run and records alone", untouched()); popupEl.close(); popupEl.dispatchEvent(new Event("close")); ok("closing the last pop-up goes to the start page", !E$("home").hidden && !isTutorial && !continueEl.hidden); continueEl.click(); ok("the real run continues", !isTutorial && difficulty === "hard" && tutorialEl.hidden && fighters.ogre1.maxHealth === 60 && leaveEl.hidden);
   showHome(); startTutorial(); health.player = 0; checkLevelOver(); ok("losing the tutorial", statusEl.textContent.includes("practice") && !restartEl.hidden && untouched()); restartEl.click(); ok("try again restarts the tutorial", isTutorial && levelIndex === 0 && canPlayerAct());
   endTurnEl.click(); E$("restart-run").click(); ok("menu restarts the tutorial", isTutorial && round === 1); E$("leave-tutorial").click(); ok("leave tutorial", !isTutorial && !E$("home").hidden && !continueEl.hidden);
   clearSavedRun(); showHome(); ok("afterwards a new run stands out", !E$("start").classList.contains("quiet") && E$("start-tutorial").classList.contains("quiet")); settings = loadSettings(); records = loadRecords(); Math.random = REAL;
@@ -124,8 +122,8 @@ try {
   // summary
   pending = []; Math.random = REAL; startRun(); rocks = []; position.player = P(9, 0); position.ogre1 = P(9, 1); updateTarget(); render(); rnd(0.1); btn("quick").click(); mine();
   ok("no summary mid-run", summaryEl.hidden && runStats.damageDealt === 9 && runStats.damageTaken === 18 && runStats.turns === 2);
-  health.player = 5; endTurnEl.click(); until(() => turn === "over"); const sum = summaryEl.innerText || summaryEl.textContent;
-  ok("summary after a loss", !summaryEl.hidden && sum.includes("1/6, Lone Ogre") && sum.includes("Ogre's Club Smash") && sum.includes("9 dealt, 23 taken") && sum.includes("None") && !sum.includes("Health left") && !restartEl.hidden);
+  health.player = 5; endTurnEl.click(); until(() => turn === "over"); const sum = summaryEl.textContent;
+  ok("summary after a loss", !summaryEl.hidden && sum.includes("Level reached1 (Ogre)") && sum.includes("Dragons defeated0") && sum.includes("Ogre's Club Smash") && sum.includes("9 dealt, 23 taken") && sum.includes("None") && !restartEl.hidden);
   put([["dragon", 0, 9]], [9, 3]); health.player = 5; scorched = [P(9, 3)]; endTurnEl.click(); until(() => turn === "over"); ok("scorched ground named as cause", runStats.defeatedBy === "Scorched ground");
   put([["dragon", 0, 9]], [9, 3]); health.player = 5; fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; endTurnEl.click(); until(() => turn === "over"); ok("fire named as cause", runStats.defeatedBy === "Dragon's Fire Blast");
   Math.random = REAL; pending = []; startRun(); ok("new run resets stats", runStats.turns === 1 && runStats.damageTaken === 0 && runStats.kills === 0 && summaryEl.hidden);
@@ -160,7 +158,7 @@ try {
   ok("start page without a run", !el("home").hidden && el("game").hidden && continueEl.hidden && el("replace-note").hidden && difficultyEl.value === "normal" && difficultyEl.options.length === 3);
   for (const d of ["easy", "normal", "hard"]) { showHome(); difficultyEl.value = d; difficultyEl.dispatchEvent(new Event("change")); const text = el("difficulty-text").textContent === DIFFICULTIES[d].text; el("start").click(); ok(`start page starts ${d}`, text && difficulty === d && loadSettings().difficulty === d && !el("game").hidden && el("home").hidden && levelIndex === 0 && canPlayerAct()); }
   clickAt(9, 3); if (canPlayerAct()) endTurnEl.click(); mine(); was = snap(); el("quit-run").click();
-  ok("quit keeps the run", el("game").hidden && !continueEl.hidden && el("continue-details").textContent.includes("Level 1 of 6, Hard"));
+  ok("quit keeps the run", el("game").hidden && !continueEl.hidden && el("continue-details").textContent.includes("Level 1, Hard"));
   difficultyEl.value = "easy"; continueEl.click(); ok("continue brings it back", snap() === was && !el("game").hidden && canPlayerAct()); el("restart-run").click(); ok("restart keeps the difficulty", difficulty === "hard" && round === 1 && levelIndex === 0 && runStats.turns === 1);
   for (const [name, act] of [["restart", () => el("restart-run").click()], ["quit", () => el("quit-run").click()]]) for (let k = 0; k < 12; k++) {
     settings.difficulty = "normal"; pending = []; startRun(); startLevel(k % 6); endTurnEl.click(); for (let i = 0; i < k && pending.length && turn !== "player"; i++) pending.shift()();
@@ -174,7 +172,7 @@ try {
   introduceEnemies = realIntro; const shut = () => { popupEl.close(); popupEl.dispatchEvent(new Event("close")); }, names = () => [...document.querySelectorAll("#popup-body dt")].map((d) => d.textContent).join();
   localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; Math.random = REAL;
   startTutorial(); ok("no pop-ups in the tutorial", !popupEl.open); startRun(); ok("pop-up for the ogre", popupEl.open && names() === "👹Ogre" && document.getElementById("popup-body").textContent.includes(ENEMY_TYPES.ogre.about)); document.getElementById("close-popup").click(); shut();
-  const shown = []; for (let i = 0; i < 6; i++) { startLevel(i); shown.push(popupEl.open ? names() : "-"); if (popupEl.open) shut(); } ok(`one pop-up per new enemy: ${shown}`, shown.join() === "-,🧝Archer,-,👺Goblin,🧚Healer,🐲Dragon");
+  const shown = []; for (let i = 0; i < 6; i++) { startLevel(i); shown.push(popupEl.open ? names() : "-"); if (popupEl.open) shut(); } ok(`one pop-up per new enemy: ${shown}`, shown.join() === "-,🧝Archer,👺Goblin,🧚Healer,-,🐲Dragon");
   startRun(); ok("only once per browser", !popupEl.open && readSaved(MET_KEY).length === 5); writeSaved(MET_KEY, "junk"); startRun(); ok("bad list ignored", popupEl.open && names() === "👹Ogre"); popupEl.close();
   localStorage.removeItem(MET_KEY); showHome(); continueEl.click(); ok("unread pop-up returns on continue", popupEl.open); shut(); ok("every enemy type is described", Object.values(ENEMY_TYPES).every((t) => t.about)); introduceEnemies = () => {};
   localStorage.clear(); records = loadRecords(); settings = loadSettings();
@@ -191,21 +189,21 @@ try {
   put([["ogre", 9, 1]], [9, 0], ["vampire"]); health.player = 50; outcome = "cleared"; upgradeChoices = ["vampire", "vitality", "blade"]; render(); ok("shows the next level", upgradesEl.children[0].textContent.includes("Vampire 2") && upgradesEl.children[0].textContent.includes("Heal 10"));
   chooseUpgrade("vitality"); ok("vitality adds health at once", health.player === 65 && hero.maxHealth === 115 && document.getElementById("player-card").textContent.includes("🧛"));
 
-  // endless mode
-  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; showHome(); difficultyEl.value = "hard"; document.getElementById("start-endless").click();
-  ok("start page starts endless mode", isEndless && difficulty === "hard" && canPlayerAct() && progressEl.textContent === "Endless 1 Hard · Best 1" && records.bestEndless === 1);
-  let oddLevels = [], kinds = new Set(), most = 0; settings.difficulty = "normal"; startEndless();
+  // making levels
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; let oddLevels = [], kinds = new Set(), most = 0; startRun();
   for (let k = 0; k < 600; k++) { const i = k % 60; own(...Array(Math.floor(i / 3)).fill("blade"), ...Array(Math.floor(i / 3)).fill("vitality")); health = { player: 50 }; pending = []; startLevel(i);
     const foes = enemyIds(), types = level.enemies.map((e) => e.type); most = Math.max(most, foes.length); types.forEach((t) => kinds.add(t));
-    const isBad = foes.length < 1 || foes.length > 10 || new Set(Object.values(position).map(key2)).size !== foes.length + 1 || rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || types.every((t) => t === "healer") || types.includes("dragon") !== ((i + 1) % 6 === 0) || (foes.length > 1 && estimateToll(level.enemies) > ENDLESS.maxToll * hero.maxHealth) || Object.values(fighters).some((f) => ![f.maxHealth, f.attack].every(Number.isInteger));
+    const isBad = foes.length < 1 || foes.length > 10 || new Set(Object.values(position).map(key2)).size !== foes.length + 1 || rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || types.every((t) => t === "healer") || types.includes("dragon") !== ((i + 1) % 6 === 0) || Object.values(position).some((p) => rocks.some((r) => distance(r, p) <= 1)) || types.some((t) => i + 1 < (RUN.enemies[t]?.from ?? 0)) || (foes.length > 1 && estimateToll(level.enemies) > RUN.maxToll * hero.maxHealth) || Object.values(fighters).some((f) => ![f.maxHealth, f.attack].every(Number.isInteger));
     if (isBad) oddLevels.push(i + 1 + ":" + level.name); }
-  ok(`600 endless levels are valid, up to ${most} enemies ${oddLevels.slice(0, 3)}`, oddLevels.length === 0 && kinds.size === 5 && most >= 7);
-  own(); startLevel(0); ok("no growth at first", enemyIds().every((id) => fighters[id].maxHealth === ENEMY_TYPES[id.replace(/\d/, "")].maxHealth));
-  own("leap", "leap", "vitality"); pending = []; startLevel(12); ok("later enemies are stronger", enemyIds().every((id) => fighters[id].maxHealth === Math.round(ENEMY_TYPES[id.replace(/\d/, "")].maxHealth * 1.8)));
-  was = snap(); const lvl = JSON.stringify(level); forget(); showHome(); ok("start page shows the endless run", document.getElementById("continue-details").textContent.startsWith("Endless level 13, Normal") && snap() === was && JSON.stringify(level) === lvl && isEndless);
-  continueEl.click(); enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); ok("endless goes on after level 6", outcome === "cleared" && upgradesEl.children.length === 3); upgradesEl.children[0].click(); ok("to the next level", levelIndex === 13 && canPlayerAct() && records.bestEndless === 60 && records.bestLevel === 1);
-  health.player = 0; checkLevelOver(); ok("endless summary", summaryEl.textContent.includes("14 (endless)") && summaryEl.textContent.includes("🦘×2") && !resumeRun()); isEndless = true; restartEl.click(); ok("try again stays endless", isEndless && levelIndex === 0);
-  startRun(); ok("a normal run is not endless", !isEndless && level === LEVELS[0]); writeSaved(PROGRESS_KEY, { bestLevel: 4, runsWon: 2 }); records = loadRecords(); ok("old records still load", records.bestLevel === 4 && records.runsWon === 2 && records.bestEndless === 0);
+  ok(`600 levels are valid, up to ${most} enemies ${oddLevels.slice(0, 3)}`, oddLevels.length === 0 && kinds.size === 5 && most >= 7);
+  let noDebut = 0; for (let k = 0; k < 200; k++) for (const [type, { from }] of Object.entries(RUN.enemies)) { own(); health = { player: 100 }; startLevel(from - 1); if (!fighters[`${type}1`]) noDebut++; } ok("each enemy appears on its first level", noDebut === 0);
+  own(); startLevel(5); ok("no growth in the first chapter", enemyIds().every((id) => fighters[id].maxHealth === ENEMY_TYPES[id.replace(/\d/, "")].maxHealth));
+  own("leap", "leap", "vitality"); pending = []; startLevel(12); ok("later enemies are stronger", enemyIds().every((id) => fighters[id].maxHealth === Math.round(ENEMY_TYPES[id.replace(/\d/, "")].maxHealth * (1 + 7 * RUN.healthGrowth))));
+  was = snap(); const lvl = JSON.stringify(level); forget(); showHome(); ok("start page shows the run", document.getElementById("continue-details").textContent.startsWith("Level 13, Normal") && snap() === was && JSON.stringify(level) === lvl);
+  continueEl.click(); enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); ok("an ordinary level has no chapter pop-up", outcome === "cleared" && !pending.length && upgradesEl.children.length === 3); upgradesEl.children[0].click(); ok("to the next level", levelIndex === 13 && canPlayerAct() && records.bestLevel === 60);
+  health.player = 0; checkLevelOver(); ok("summary later on", summaryEl.textContent.includes("Level reached14 (") && summaryEl.textContent.includes("Dragons defeated2") && /🦘×[23]/u.test(summaryEl.textContent) && !resumeRun());
+  const load = (old) => { writeSaved(PROGRESS_KEY, old); return JSON.stringify(loadRecords()); };
+  ok("old records carry over", load({ bestLevel: 6, runsWon: 2 }) === '{"bestLevel":6,"dragonsDefeated":2}' && load({ bestLevel: 4, runsWon: 0, bestEndless: 17 }) === '{"bestLevel":17,"dragonsDefeated":0}' && load({ bestLevel: "x" }) === '{"bestLevel":1,"dragonsDefeated":0}' && load("junk") === '{"bestLevel":1,"dragonsDefeated":0}');
   localStorage.clear(); records = loadRecords(); settings = loadSettings();
 
   // previews never miss a real threat, for every enemy type

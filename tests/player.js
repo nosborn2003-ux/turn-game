@@ -1,4 +1,4 @@
-// The simulated player, shared by sim-run.js and sim-endless.js. Each turn it
+// The simulated player for sim-run.js. Each turn it
 // scores every move and attack it could make: damage dealt and kills, minus the
 // damage it could take back, weighted by how careful the player is.
 

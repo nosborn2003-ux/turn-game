@@ -1,10 +1,10 @@
 # Watch Your Step, Wizard
 
-A turn-based tactics game for the browser: one hero on a 10 x 10 grid, a six-level run, and an endless mode. Plain HTML and JavaScript with no build step and no dependencies. GitHub Pages serves the repo's root on `main`, so whatever is pushed is live. `README.md` describes the rules for players.
+A turn-based tactics game for the browser: one hero on a 10 x 10 grid, and one endless run of random levels in chapters of six, each ending with a dragon. Plain HTML and JavaScript with no build step and no dependencies. GitHub Pages serves the repo's root on `main`, so whatever is pushed is live. `README.md` describes the rules for players.
 
 ## Files
 
-- `config.js`: every number and most of the text: hero, enemies, levels, endless mode, difficulties, upgrades. Balance changes belong here.
+- `config.js`: every number and most of the text: hero, enemies, how levels are made (`RUN`), the tutorial's levels, difficulties, upgrades. Balance changes belong here.
 - `game.js`: rules, enemy behaviour, saving, tutorial and page.
 - `sound.js`: sound effects, generated in code.
 - `index.html`: the page and all of its CSS.
@@ -25,6 +25,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/page.ps1   # real clic
 - After a change to the page, its layout, saving, or what happens at startup, also run the page check and **look at the screenshots** (it prints where they are). For other screens, write a steps file like `tests/page-steps.ps1` and pass it with `-Steps`.
 - Check phones at 360 x 640: nothing wider than the screen, and the attack buttons visible without scrolling.
 - In the rules tests, timers go into a `pending` list and only run when a test calls them.
+- Upgrades, rocks and enemies are random in the tests too. After adding a test, run `rules` a dozen times in one command (`bash tests/run.sh rules rules rules ...`) to catch one that only fails sometimes.
 - When a rules test fails after a balance change, check whether it only expected the old number before changing the game.
 
 ## Balance simulations
@@ -32,38 +33,35 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/page.ps1   # real clic
 Run these after changing anything that affects difficulty: stats, attacks, enemy behaviour, upgrades, healing, or levels. A simulated player plays hundreds of games.
 
 ```bash
-bash tests/run.sh run:careful:300 run:mid:300 endless:careful:300:smart endless:mid:300
-bash tests/run.sh "run:mid:300:random:HERO.attack=14"    # try a change without editing files
+bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 "run:careful:300:random:settings.difficulty='hard'"
+bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.12"   # try a change without editing files
 bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
 ```
 
 `tests/run.sh` explains the options. Up to four jobs run at once, and each stops within a minute.
 
-- Compare against the unchanged game in the same way, not from memory. With 300 games, differences under about 8 points can be chance.
+- Compare against the unchanged game in the same way, not from memory. With 300 games, differences under about 8 points can be chance. Later levels and dragons are reached by fewer games, so they vary more.
+- Strong players get so far that time runs out before all the games are played. The output says how many were.
 - The numbers compare versions of the game. They don't predict how often a person wins, so the user's own playtesting outranks them.
 - If a simulation shows something is too strong, say so and fix it. Vampire once shipped like that, and playtesting found the same problem.
 
-Baselines from December 2026, on Normal unless noted:
+Baselines from December 2026, as the share of games that beat each dragon:
 
-| Six-level run | Runs won |
-| --- | --- |
-| careful | about 65 to 70% |
-| mid | about 50% |
-| bold | about 30% |
-| careful, Easy | about 95% |
-| careful, Hard | about 40% |
+| Player | 1st | 2nd | 3rd |
+| --- | --- | --- | --- |
+| careful | about 78% | 40% | 23% |
+| mid | about 75% | 35% | 15 to 20% |
+| bold | about 50% | 17% | 7% |
+| careful, smart picks | about 90% | 70% | 45% |
+| careful, Hard | about 70% | 25% | 10% |
 
-| Endless mode | Half of games reach level |
-| --- | --- |
-| careful, smart picks | 17 to 19 |
-| mid, random picks | 13 to 14 |
-
-In endless mode, the share of levels won should ease from 100% to between 80 and 95%, without a sudden wall or a point where it becomes trivial. Lost levels should nearly always be winnable from full health (the last line of the output).
+Ordinary levels should be won 95 to 100% of the time in the first chapter, easing to between 80 and 95%. Dragons are the peaks. Look out for sudden walls, for a point where it becomes trivial, and for levels that can't be won even from full health (nearly none, see the end of the output).
 
 ## Design decisions
 
 The user made these choices. Keep to them unless asked.
 
+- **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
 - **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn.
 - **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
 - **Difficulty:** Normal is meant to be hard but doable, without feeling grindy.
@@ -78,7 +76,7 @@ The user made these choices. Keep to them unless asked.
 - **Saved runs:** a run is saved at the start of each player turn and after each level. If a change makes old saves wrong, raise `RUN_VERSION`. When adding state that must survive a reload, add it to both `saveRun` and `resumeRun`.
 - **Startup order:** saved data is read while `game.js` loads, so the constants it uses must be defined above that. `readSaved` catches errors, so a mistake here silently loses data. Only a real reload shows it.
 - **Upgrades:** `buildHero` rebuilds the hero from `ownedUpgrades`, so all of an upgrade's effects belong in `apply`, which is called once per level owned.
-- **New enemy types:** give them an `about` text, and a cost in `ENDLESS.enemies` if they should appear in endless mode.
+- **New enemy types:** give them an `about` text, and an entry in `RUN.enemies` with their cost and first level.
 - **Touch:** there is no hover. The first tap on a tile previews it and the second moves there.
 
 ## Working here

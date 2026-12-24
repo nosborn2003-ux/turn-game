@@ -2,8 +2,7 @@
 # Runs the rules tests and simulated games in headless Edge. No node needed.
 #
 #   bash tests/run.sh rules
-#   bash tests/run.sh run:PLAYER:GAMES[:PICKS[:TWEAK]]      the six-level run
-#   bash tests/run.sh endless:PLAYER:GAMES[:PICKS[:TWEAK]]  endless mode
+#   bash tests/run.sh run:PLAYER:GAMES[:PICKS[:TWEAK]]
 #
 # PLAYER  careful, mid, bold or reckless: how much it cares about being hit
 # PICKS   random (default), smart, or an upgrade's id to always take that first
@@ -27,7 +26,6 @@ make_page() { # name, scripts...
 }
 make_page rules rules
 make_page run player sim-run
-make_page endless player sim-endless
 
 [ $# -eq 0 ] && set -- rules
 n=0

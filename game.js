@@ -6,13 +6,14 @@ const TURN_DELAY_MS = 250; // pause before an enemy acts
 const STEP_MS = 90; // time to walk one tile
 const LEAP_MS = 250;
 const FIRE_MS = 500;
+const POPUP_DELAY_MS = 400; // lets the player see what just happened first
 const FAST_PACE = 0.35; // how much of the usual time enemy turns take when sped up
 
 // Where the browser saves things
 const PROGRESS_KEY = "turn-game-progress";
 const SETTINGS_KEY = "turn-game-settings";
 const RUN_KEY = "turn-game-run";
-const RUN_VERSION = 1; // raise this when a change to the game breaks saved runs
+const RUN_VERSION = 2; // raise this when a change to the game breaks saved runs
 
 const TUTORIAL_KEY = "turn-game-tutorial-done";
 const MET_KEY = "turn-game-enemies-met"; // the enemy types already introduced
@@ -22,7 +23,6 @@ const MET_KEY = "turn-game-enemies-met"; // the enemy types already introduced
 const HAS_TOUCH = matchMedia("(hover: none)").matches;
 const POINT_AT = HAS_TOUCH ? "Tap" : "Point at";
 const CLICK = HAS_TOUCH ? "Tap" : "Click";
-const HINT_DELAY_MS = 400; // lets the player see what just happened first
 const LOOK_MS = 1500; // time to look at an enemy's orange tiles
 const HINTS = {
   move: {
@@ -104,14 +104,12 @@ let settings = loadSettings(); // { sound, fastEnemies, difficulty }
 
 // The run
 let difficulty; // a key of DIFFICULTIES
-let records = loadRecords(); // { bestLevel, runsWon, bestEndless }
+let records = loadRecords(); // { bestLevel, dragonsDefeated }
 let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked, repeated for each level
 let levelIndex;
 let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
-let levels = LEVELS; // the ones being played: LEVELS or TUTORIAL_LEVELS
-let level; // the current one
-let isEndless = false; // whether levels are generated, with no last one
+let level; // the current one: { name, hint, enemies }, and for the tutorial { rocks, upgrades }
 let isTutorial = false; // the tutorial is a practice run, which is never saved
 let hint; // the current step, a key of HINTS
 let shownHints; // the steps whose pop-up has been shown
@@ -153,15 +151,13 @@ function showHome() {
   const isNewcomer = !canContinue && !isTutorialDone();
   document.getElementById("start").classList.toggle("quiet", canContinue || isNewcomer);
   document.getElementById("start-tutorial").classList.toggle("quiet", !isNewcomer);
-  document.getElementById("start-endless").classList.toggle("quiet", canContinue || isNewcomer);
   if (canContinue) {
-    const place = isEndless ? `Endless level ${levelIndex + 1}` : `Level ${levelIndex + 1} of ${LEVELS.length}`;
     document.getElementById("continue-details").textContent =
-      `${place}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
+      `Level ${levelIndex + 1}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
   }
   difficultyEl.value = settings.difficulty;
   renderDifficultyText();
-  document.getElementById("records").textContent = `Best level ${records.bestLevel} · Runs won ${records.runsWon} 🏆 · Best endless level ${records.bestEndless || "-"}`;
+  document.getElementById("records").textContent = `Best level ${records.bestLevel} · Dragons defeated ${records.dragonsDefeated} 🐲`;
   showPage(homeEl);
 }
 
@@ -179,15 +175,6 @@ function renderDifficultyText() {
 
 function startRun() {
   isTutorial = false;
-  isEndless = false;
-  levels = LEVELS;
-  difficulty = settings.difficulty;
-  startFirstLevel();
-}
-
-function startEndless() {
-  isTutorial = false;
-  isEndless = true;
   difficulty = settings.difficulty;
   startFirstLevel();
 }
@@ -195,8 +182,6 @@ function startEndless() {
 function startTutorial() {
   writeSaved(TUTORIAL_KEY, true);
   isTutorial = true;
-  isEndless = false;
-  levels = TUTORIAL_LEVELS;
   difficulty = "normal";
   hint = null;
   shownHints = [];
@@ -205,7 +190,6 @@ function startTutorial() {
 
 function restart() {
   if (isTutorial) startTutorial();
-  else if (isEndless) startEndless();
   else startRun();
 }
 
@@ -283,7 +267,7 @@ function setUpFighters() {
 function startLevel(index) {
   const heroHealth = index === 0 ? hero.maxHealth : health.player;
   levelIndex = index;
-  level = isEndless ? generateLevel(index) : levels[index];
+  level = isTutorial ? TUTORIAL_LEVELS[index] : generateLevel(index);
   setUpFighters();
   health.player = heroHealth;
 
@@ -299,8 +283,7 @@ function startLevel(index) {
   movingIds = [];
   isLooking = false;
   hasLooked = false;
-  const best = isEndless ? "bestEndless" : "bestLevel";
-  saveRecords({ [best]: Math.max(records[best], index + 1) });
+  saveRecords({ bestLevel: Math.max(records.bestLevel, index + 1) });
 
   buildCards();
   buildAttackButtons();
@@ -348,27 +331,42 @@ function checkLevelOver() {
   if (!isAlive("player")) {
     outcome = "lost";
     clearSavedRun();
-  } else if (!isEndless && levelIndex === levels.length - 1) {
+  } else if (isTutorial && levelIndex === TUTORIAL_LEVELS.length - 1) {
     outcome = "won";
-    clearSavedRun();
-    saveRecords({ runsWon: records.runsWon + 1 });
   } else {
     outcome = "cleared";
-    healFighter("player", Math.round((hero.maxHealth * DIFFICULTIES[difficulty].healing) / 100));
+    const healing = isChapterEnd(levelIndex) ? 100 : DIFFICULTIES[difficulty].healing;
+    healFighter("player", Math.round((hero.maxHealth * healing) / 100));
+    if (isChapterEnd(levelIndex)) saveRecords({ dragonsDefeated: records.dragonsDefeated + 1 });
     upgradeChoices = pickUpgradeChoices();
     saveRun();
   }
-  playEffect(outcome);
+  const isChapterDone = outcome === "cleared" && isChapterEnd(levelIndex);
+  playEffect(isChapterDone ? "won" : outcome);
   render();
-  if (isTutorial && outcome === "won") later(showTutorialDone, HINT_DELAY_MS);
+  if (isChapterDone) later(showChapterDone, POPUP_DELAY_MS);
+  if (outcome === "won") later(showTutorialDone, POPUP_DELAY_MS);
   return true;
+}
+
+// Whether a level is the last of its chapter, with the dragon.
+function isChapterEnd(index) {
+  return !isTutorial && (index + 1) % RUN.chapterLength === 0;
+}
+
+function showChapterDone() {
+  const chapter = (levelIndex + 1) / RUN.chapterLength;
+  const text = "You defeated the dragon! You are back to full health, and can choose a special upgrade. The next chapter will be harder.";
+  const summary = createElement("dl", "summary", ...createSummaryRows());
+  showPopup(`🐲 Chapter ${chapter} complete!`, [createElement("p", "", text), summary], "Continue");
 }
 
 function pickUpgradeChoices() {
   if (level.upgrades) return level.upgrades;
   const available = shuffled(Object.keys(UPGRADES)).filter((id) => upgradeLevel(id) < maxUpgradeLevel(id));
-  const special = available.find((id) => UPGRADES[id].special);
-  const choices = special ? [special, ...available.filter((id) => id !== special)] : available;
+  const special = available.filter((id) => UPGRADES[id].special);
+  const guaranteed = isChapterEnd(levelIndex) ? special : special.slice(0, 1);
+  const choices = [...guaranteed, ...available.filter((id) => !guaranteed.includes(id))];
   return shuffled(choices.slice(0, UPGRADE_CHOICES));
 }
 
@@ -390,45 +388,57 @@ function shuffled(items) {
   return result;
 }
 
-// ---- Endless levels ----
+// ---- Making levels ----
 
 function generateLevel(index) {
-  const { boss, enemies: options } = ENDLESS;
-  const extraLevels = Math.max(0, index + 1 - ENDLESS.steadyLevels);
+  const { boss, enemies: options } = RUN;
+  const number = index + 1;
+  const extraLevels = Math.max(0, number - RUN.steadyLevels);
   const growthOf = (type) => {
     const share = extraLevels * (type === boss.type ? boss.growthShare : 1);
-    return { health: 1 + ENDLESS.healthGrowth * share, attack: 1 + ENDLESS.attackGrowth * share };
+    return { health: 1 + RUN.healthGrowth * share, attack: 1 + RUN.attackGrowth * share };
   };
 
-  let budget = Math.min(ENDLESS.firstBudget + ENDLESS.budgetPerLevel * index, ENDLESS.maxBudget);
+  let budget = Math.min(RUN.firstBudget + RUN.budgetPerLevel * index, RUN.maxBudget);
   const starts = shuffled(allTiles().filter(({ row }) => row <= 1));
   const types = [];
-  if ((index + 1) % boss.every === 0) {
+  if (isChapterEnd(index)) {
     types.push(boss.type);
     budget -= boss.cost;
   }
-  while (types.length < ENDLESS.maxEnemies) {
+  const newType = Object.keys(options).find((type) => options[type].from === number);
+  if (newType) {
+    types.push(newType);
+    budget -= options[newType].cost;
+  }
+  while (types.length < RUN.maxEnemies) {
     const affordable = Object.keys(options).filter(
       (type) =>
+        options[type].from <= number &&
         options[type].cost <= budget &&
-        types.filter((other) => other === type).length < options[type].max &&
-        (types.length > 0 || !ENEMY_TYPES[type].heal) // a healer needs someone to heal
+        types.filter((other) => other === type).length < options[type].max
     );
     if (affordable.length === 0) break;
     const type = shuffled(affordable)[0];
     types.push(type);
     budget -= options[type].cost;
   }
+  // Healers go last, as they need someone to heal if any are left out below.
+  types.sort((a, b) => Boolean(ENEMY_TYPES[a].heal) - Boolean(ENEMY_TYPES[b].heal));
+
   const enemies = types.map((type, i) => ({ type, start: starts[i], growth: growthOf(type) }));
-  while (enemies.length > 1 && estimateToll(enemies) > ENDLESS.maxToll * hero.maxHealth) enemies.pop();
+  while (enemies.length > 1 && estimateToll(enemies) > RUN.maxToll * hero.maxHealth) enemies.pop();
 
   const percent = (rate) => `${Math.round(rate * extraLevels * 100)}%`;
+  let advice = "It only hits what's next to it. A dragon waits at the end of the chapter!";
+  if (index > 0) advice = "Use the rocks as cover, and don't get surrounded.";
+  if (extraLevels > 0) {
+    advice = `Enemies have up to ${percent(RUN.healthGrowth)} more health and ${percent(RUN.attackGrowth)} more attack.`;
+  }
+  if (isChapterEnd(index)) advice = "Dodge the fire, and win before you run out of ground.";
   return {
     name: describeEnemies(enemies.map(({ type }) => type)),
-    hint:
-      extraLevels === 0
-        ? "Endless mode: how far can you get?"
-        : `Enemies have up to ${percent(ENDLESS.healthGrowth)} more health and ${percent(ENDLESS.attackGrowth)} more attack.`,
+    hint: advice,
     enemies,
   };
 }
@@ -484,9 +494,14 @@ function writeSaved(key, value) {
 }
 
 function loadRecords() {
-  const loaded = { bestLevel: 1, runsWon: 0, bestEndless: 0, ...readSaved(PROGRESS_KEY) };
-  if (Object.values(loaded).every(Number.isInteger)) return loaded;
-  return { bestLevel: 1, runsWon: 0, bestEndless: 0 };
+  const saved = readSaved(PROGRESS_KEY) ?? {};
+  // From when there was a six-level run, which ended with a dragon, and a
+  // separate endless mode.
+  const { runsWon = 0, bestEndless = 0 } = saved;
+  const bestLevel = Math.max(saved.bestLevel ?? 1, bestEndless);
+  const dragonsDefeated = saved.dragonsDefeated ?? runsWon;
+  if ([bestLevel, dragonsDefeated].every(Number.isInteger)) return { bestLevel, dragonsDefeated };
+  return { bestLevel: 1, dragonsDefeated: 0 };
 }
 
 function saveRecords(changes) {
@@ -515,7 +530,7 @@ function saveRun() {
     difficulty,
     ownedUpgrades,
     levelIndex,
-    endlessLevel: isEndless ? level : null, // the others are in config.js
+    level,
     health,
     position,
     rocks,
@@ -538,16 +553,13 @@ function clearSavedRun() {
 // Continues the saved run. Returns whether there was one that could be.
 function resumeRun() {
   isTutorial = false;
-  levels = LEVELS;
   const saved = readSaved(RUN_KEY);
   if (saved?.version !== RUN_VERSION) return false;
   try {
-    ({ difficulty, ownedUpgrades, levelIndex } = saved);
-    isEndless = Boolean(saved.endlessLevel);
-    level = saved.endlessLevel ?? levels[levelIndex];
+    ({ difficulty, ownedUpgrades, levelIndex, level } = saved);
     buildHero();
     setUpFighters();
-    // The level may have been changed since.
+    // Its enemies may have been changed since.
     if (Object.keys(fighters).join() !== Object.keys(saved.health).join()) return false;
     ({ health, position, rocks, fire, scorched, cooldowns, round, outcome } = saved);
     ({ upgradeChoices, targetId, runStats } = saved);
@@ -598,7 +610,7 @@ function showHint(id) {
 }
 
 function showTutorialDone() {
-  const text = "You know everything you need. Choose a difficulty and start a real run, or see how far you can get in endless mode.";
+  const text = "You know everything you need. Choose a difficulty, start a real run, and see how far you can get!";
   showPopup("🎓 Tutorial complete!", [createElement("p", "", text)], "Back to start page");
 }
 
@@ -1500,11 +1512,9 @@ function renderControls() {
 
   const mode = difficulty === "normal" ? "" : ` ${DIFFICULTIES[difficulty].name}`;
   if (isTutorial) {
-    progressEl.textContent = `Tutorial ${levelIndex + 1}/${levels.length}`;
-  } else if (isEndless) {
-    progressEl.textContent = `Endless ${levelIndex + 1}${mode} · Best ${records.bestEndless}`;
+    progressEl.textContent = `Tutorial ${levelIndex + 1}/${TUTORIAL_LEVELS.length}`;
   } else {
-    progressEl.textContent = `Level ${levelIndex + 1}/${LEVELS.length}${mode} · Best ${records.bestLevel} · 🏆 ${records.runsWon}`;
+    progressEl.textContent = `Level ${levelIndex + 1}${mode} · Best ${records.bestLevel} · 🐲 ${records.dragonsDefeated}`;
   }
   statusEl.textContent = statusText();
   for (const button of attacksEl.children) {
@@ -1522,14 +1532,14 @@ function renderControls() {
   const isTutorialWon = isTutorial && outcome === "won";
   if (isTutorialWon) restartEl.hidden = true;
   leaveEl.classList.toggle("quiet", !isTutorialWon);
-  restartEl.textContent = outcome === "won" ? "Start a new run" : "Try again";
+  restartEl.textContent = "Try again";
 }
 
 function statusText() {
   if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
   if (isTutorial && outcome === "won") return "🎓 Tutorial complete!";
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
-  if (outcome === "won") return "🏆 You beat every level!";
+  if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose a special upgrade";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
   if (turn !== "player") return `${fighters[turn].name}'s turn...`;
   if (tappedTile && !livingFighterAt(tappedTile)) return "Tap again to move here";
@@ -1552,30 +1562,31 @@ function renderTutorial() {
   if (!isShowing) return;
   hint = pickHint();
   tutorialTextEl.textContent = HINTS[hint].task;
-  if (!shownHints.includes(hint)) later(() => showHint(hint), HINT_DELAY_MS);
+  if (!shownHints.includes(hint)) later(() => showHint(hint), POPUP_DELAY_MS);
 }
 
 function renderSummary() {
-  summaryEl.hidden = isTutorial || (outcome !== "won" && outcome !== "lost");
-  if (summaryEl.hidden) return;
+  summaryEl.hidden = isTutorial || outcome !== "lost";
+  if (!summaryEl.hidden) summaryEl.replaceChildren(...createSummaryRows());
+}
 
+// The run so far, for a definition list.
+function createSummaryRows() {
   const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
   const upgrades = ownedUpgradeIcons().map((el) => el.textContent);
   const rows = {
     Difficulty: DIFFICULTIES[difficulty].name,
-    "Level reached": `${levelIndex + 1}${isEndless ? " (endless)" : `/${LEVELS.length}`}, ${level.name}`,
+    "Level reached": `${levelIndex + 1} (${level.name})`,
     "Defeated by": defeatedBy,
-    "Health left": outcome === "won" ? `${health.player}/${hero.maxHealth}` : null,
+    "Dragons defeated": Math.floor((outcome === "cleared" ? levelIndex + 1 : levelIndex) / RUN.chapterLength),
     Turns: turns,
     "Enemies defeated": kills,
     Damage: `${damageDealt} dealt, ${damageTaken} taken`,
     Upgrades: upgrades.join(" ") || "None",
   };
-  summaryEl.replaceChildren(
-    ...Object.entries(rows)
-      .filter(([, value]) => value !== null)
-      .flatMap(([label, value]) => [createElement("dt", "", label), createElement("dd", "", `${value}`)])
-  );
+  return Object.entries(rows)
+    .filter(([, value]) => value !== null)
+    .flatMap(([label, value]) => [createElement("dt", "", label), createElement("dd", "", `${value}`)]);
 }
 
 function renderUpgrades() {
@@ -1648,8 +1659,7 @@ difficultyEl.addEventListener("change", renderDifficultyText);
 document.getElementById("new-run").addEventListener("submit", (event) => {
   event.preventDefault();
   changeSettings({ difficulty: difficultyEl.value });
-  if (event.submitter?.id === "start-endless") startEndless();
-  else startRun();
+  startRun();
 });
 
 // The settings are on both the start page and the menu.
