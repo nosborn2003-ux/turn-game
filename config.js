@@ -19,21 +19,23 @@ const HERO = {
   },
 };
 
+// `about` is shown the first time the player meets each type in a run.
 const ENEMY_TYPES = {
   ogre: {
     name: "Ogre",
+    about: "Walks up to you and swings a club. It hits hard but can miss, and only reaches the tile next to it. Wear it down from a distance.",
     sprite: "👹",
     color: "#ff8a5c",
     maxHealth: 60,
     attack: 12,
     moveRange: 4,
     attacks: {
-      quick: { name: "Quick Strike", multiplier: 1, hitChance: 1, range: 1, color: "#ff8a5c", size: 12 },
-      heavy: { name: "Heavy Blow", multiplier: 2, hitChance: 0.6, range: 1, color: "#ff5c5c", size: 22 },
+      smash: { name: "Club Smash", multiplier: 1.5, hitChance: 0.7, range: 1, color: "#ff8a5c", size: 20 },
     },
   },
   archer: {
     name: "Archer",
+    about: "Shoots from as far away as it can. Rocks block its arrows, so use them as cover until you can get close.",
     sprite: "🧝",
     color: "#b6f09c",
     maxHealth: 18,
@@ -46,6 +48,7 @@ const ENEMY_TYPES = {
   },
   goblin: {
     name: "Goblin",
+    about: "Very fast, but one Quick Strike defeats it. Don't let several of them surround you.",
     sprite: "👺",
     color: "#ff9ec4",
     maxHealth: 9,
@@ -57,6 +60,7 @@ const ENEMY_TYPES = {
   },
   healer: {
     name: "Healer",
+    about: "Heals hurt allies instead of attacking. Defeat it first, or it will undo your work.",
     sprite: "🧚",
     color: "#7ff0d0",
     maxHealth: 24,
@@ -71,15 +75,17 @@ const ENEMY_TYPES = {
   },
   dragon: {
     name: "Dragon",
+    about: "Sets the ground around you on fire. Get off the 🔥 tiles before its next turn. Burned ground ♨️ keeps hurting you, so win before you run out of safe tiles.",
     sprite: "🐲",
     color: "#ffb03b",
     isBoss: true,
     maxHealth: 100,
     attack: 15,
     moveRange: 2,
-    // Every other turn it marks the ground around the hero; the marked tiles
-    // burn at the start of its next turn.
-    fire: { name: "Fire Blast", damage: 30, radius: 2 },
+    // Each turn it marks the ground around the hero, plus `spread` tiles next to
+    // scorched ground. They burn at the start of its next turn and stay scorched,
+    // so the hero can always dodge at first but runs out of room in a long fight.
+    fire: { name: "Fire Blast", damage: 30, scorchDamage: 10, radius: 2, spread: 4 },
     attacks: {
       bite: { name: "Bite", multiplier: 1, hitChance: 0.8, range: 1, color: "#ffb03b", size: 18 },
     },
@@ -132,7 +138,7 @@ const LEVELS = [
   },
   {
     name: "The Dragon",
-    hint: "Get off the 🔥 tiles before its next turn.",
+    hint: "Dodge the fire, and win before you run out of ground.",
     enemies: [
       { type: "dragon", start: { row: 1, col: 5 } },
       { type: "goblin", start: { row: 1, col: 2 } },
@@ -141,10 +147,51 @@ const LEVELS = [
   },
 ];
 
+// The practice run. Its rocks and upgrade choices are fixed, so that they fit the
+// hints in game.js.
+const TUTORIAL_LEVELS = [
+  {
+    name: "Practice Ogre",
+    hint: "It only hits what's next to it.",
+    enemies: [{ type: "ogre", maxHealth: 33, start: { row: 2, col: 4 } }],
+    rocks: [
+      { row: 3, col: 1 },
+      { row: 3, col: 7 },
+      { row: 5, col: 2 },
+      { row: 6, col: 7 },
+      { row: 7, col: 1 },
+    ],
+    upgrades: ["boots", "longShot", "leap"],
+  },
+  {
+    name: "Practice Ambush",
+    hint: "Use the rocks as cover from the Archer.",
+    enemies: [
+      { type: "archer", start: { row: 2, col: 4 } },
+      { type: "goblin", start: { row: 4, col: 0 } },
+    ],
+    // The first three shield the hero's starting tile from the Archer.
+    rocks: [
+      { row: 7, col: 3 },
+      { row: 7, col: 4 },
+      { row: 7, col: 5 },
+      { row: 4, col: 8 },
+      { row: 3, col: 1 },
+    ],
+  },
+];
+
 // Rocks block both movement and attacks. They are placed at random each level.
 const ROCK_COUNT = 8;
 
-const HEAL_BETWEEN_LEVELS = 30;
+// `healing` is how much health the hero gets back after each level, and enemies
+// do `enemyDamage` times their usual damage.
+const DIFFICULTIES = {
+  easy: { name: "Easy", text: "Weaker enemies, more healing", healing: 40, enemyDamage: 0.85 },
+  normal: { name: "Normal", text: "The intended challenge", healing: 30, enemyDamage: 1 },
+  hard: { name: "Hard", text: "Enemies hit harder", healing: 30, enemyDamage: 1.15 },
+};
+
 const UPGRADE_CHOICES = 3;
 
 // After each level the player picks one of a few random upgrades. `apply`
@@ -179,18 +226,18 @@ const UPGRADES = {
   vampire: {
     icon: "🧛",
     name: "Vampire",
-    text: "Heal 8 for each kill",
+    text: "Heal 5 when you kill an adjacent enemy",
     special: true,
     isAvailable: (hero) => hero.healOnKill === 0,
-    apply: (hero) => (hero.healOnKill = 8),
+    apply: (hero) => (hero.healOnKill = 5),
   },
   knockback: {
     icon: "💨",
     name: "Knockback",
-    text: "Heavy Blow pushes enemies back 2 tiles",
+    text: "Heavy Blow pushes 3 tiles; 12 damage if they hit something",
     special: true,
     isAvailable: (hero) => !hero.attacks.heavy.push,
-    apply: (hero) => (hero.attacks.heavy.push = 2),
+    apply: (hero) => (hero.attacks.heavy.push = { tiles: 3, slamDamage: 12 }),
   },
   cleave: {
     icon: "🌀",
@@ -230,4 +277,5 @@ const STATS = {
   attackRange: { icon: "🏹", name: "Attack range", meaning: "Tiles away an attack can reach" },
   healing: { icon: "💚", name: "Healing", meaning: "Health given to a hurt ally instead of attacking" },
   fire: { icon: "🔥", name: "Fire", meaning: "Marked tiles burn at the start of the dragon's next turn" },
+  scorched: { icon: "♨️", name: "Scorched ground", meaning: "Burns you on each dragon turn you're standing on it" },
 };

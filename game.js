@@ -6,26 +6,115 @@ const TURN_DELAY_MS = 250; // pause before an enemy acts
 const STEP_MS = 90; // time to walk one tile
 const LEAP_MS = 250;
 const FIRE_MS = 500;
-const PROGRESS_KEY = "turn-game-progress"; // where the browser saves the player's records
+const FAST_PACE = 0.35; // how much of the usual time enemy turns take when sped up
 
+// Where the browser saves things
+const PROGRESS_KEY = "turn-game-progress";
+const SETTINGS_KEY = "turn-game-settings";
+const RUN_KEY = "turn-game-run";
+const RUN_VERSION = 1; // raise this when a change to the game breaks saved runs
+
+const TUTORIAL_KEY = "turn-game-tutorial-done";
+const MET_KEY = "turn-game-enemies-met"; // the enemy types already introduced
+
+// The steps of the tutorial. Each opens in a pop-up the first time pickHint
+// chooses it, and `task` stays on screen while the player tries it.
+const HAS_TOUCH = matchMedia("(hover: none)").matches;
+const POINT_AT = HAS_TOUCH ? "Tap" : "Point at";
+const CLICK = HAS_TOUCH ? "Tap" : "Click";
+const HINT_DELAY_MS = 400; // lets the player see what just happened first
+const LOOK_MS = 1500; // time to look at an enemy's orange tiles
+const HINTS = {
+  move: {
+    title: "Move",
+    text: `Blue tiles are where you can move, once per turn. ${POINT_AT} one to see in red what you could attack from there.`,
+    task: `Get closer to the Ogre: ${HAS_TOUCH ? "tap a blue tile, then tap it again" : "click a blue tile"}.`,
+  },
+  attack: {
+    title: "Attack",
+    text: "The Ogre is in range! Each attack shows its damage ⚔️, accuracy 🎯 and range 🏹. Quick Strike always hits. Attacking ends your turn.",
+    task: "Use Quick Strike on the Ogre.",
+  },
+  threat: {
+    title: "Look before you act",
+    text: `The Ogre has had its turn, and now it's yours again. ${POINT_AT} an enemy to see in orange every tile it could attack next turn.`,
+    task: `${POINT_AT} the Ogre on the board.`,
+  },
+  heavy: {
+    title: "Heavy Blow",
+    text: "Heavy Blow hurts much more, but it can miss and only reaches the tile next to you. You can move and then attack in the same turn.",
+    task: "Stand next to the Ogre and use Heavy Blow.",
+  },
+  upgrade: {
+    title: "Choose an upgrade",
+    text: "Level cleared! After each level you heal a little and pick an upgrade, which lasts for the rest of the run.",
+    task: "Choose an upgrade.",
+  },
+  archer: {
+    title: "Take cover",
+    text: "Two enemies this time. The Archer shoots from far away, but rocks block its arrows.",
+    task: `${POINT_AT} the Archer to see which tiles are safe.`,
+  },
+  endTurn: {
+    title: "End your turn",
+    text: "Your tile wasn't orange, because the rocks shield you from the Archer. You don't have to move or attack: stay here and let the Goblin come to you.",
+    task: "Press End turn.",
+  },
+  goblin: {
+    title: "Pick a target",
+    text: `The Goblin is in range, and one Quick Strike defeats it. Your target has a red outline. ${CLICK} another enemy to switch.`,
+    task: "Target the Goblin and use Quick Strike.",
+  },
+  wait: {
+    title: "Not in range yet",
+    text: "You can't reach the Goblin from here. Move to a tile where you can, or end your turn and let it come to you.",
+    task: "Get the Goblin in range.",
+  },
+  chase: {
+    title: "Finish the fight",
+    text: "Only the Archer is left. It backs away and shoots, so move from rock to rock until you can reach it.",
+    task: "Defeat the Archer.",
+  },
+};
+
+const homeEl = document.getElementById("home");
+const gameEl = document.getElementById("game");
+const continueEl = document.getElementById("continue");
+const difficultyEl = document.getElementById("difficulty");
 const boardEl = document.getElementById("board");
 const effectsEl = document.getElementById("effects");
 const statusEl = document.getElementById("status");
+const tutorialEl = document.getElementById("tutorial");
+const tutorialTextEl = document.getElementById("tutorial-text");
+const targetCardEl = document.getElementById("target-card");
+const summaryEl = document.getElementById("summary");
 const attacksEl = document.getElementById("attacks");
 const endTurnEl = document.getElementById("end-turn");
 const upgradesEl = document.getElementById("upgrades");
 const restartEl = document.getElementById("restart");
+const popupEl = document.getElementById("popup");
+const leaveEl = document.getElementById("leave");
 const progressEl = document.getElementById("progress");
 const enemyCardsEl = document.getElementById("enemy-cards");
 const playerCardEl = document.getElementById("player-card");
 const logEl = document.getElementById("log");
 const statKeyEl = document.getElementById("stat-key-list");
 
+let settings = loadSettings(); // { sound, fastEnemies, difficulty }
+
 // The run
+let difficulty; // a key of DIFFICULTIES
 let records = loadRecords(); // { bestLevel, runsWon }
 let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked
 let levelIndex;
+let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
+let levels = LEVELS; // the ones being played: LEVELS or TUTORIAL_LEVELS
+let isTutorial = false; // the tutorial is a practice run, which is never saved
+let hint; // the current step, a key of HINTS
+let shownHints; // the steps whose pop-up has been shown
+let isLooking; // whether the player has started looking at the enemy they were told to
+let hasLooked; // and has had time to see where it could attack
 
 // The current level. Fighters are referred to by id: "player", "goblin1"...
 let fighters; // stats by id, in turn order
@@ -33,6 +122,7 @@ let health;
 let position;
 let rocks; // tiles with a rock on them
 let fire; // tiles about to burn: { ownerId, tiles }, or null
+let scorched; // tiles that have burned, and hurt the hero from then on
 let cooldowns; // turns until each of the player's attacks is ready again
 let round; // goes up each time the player's turn comes round
 let turn; // id of the fighter whose turn it is, or "over"
@@ -42,26 +132,89 @@ let targetId; // the enemy the player's attacks are aimed at
 let hasMoved; // whether the current fighter has used its move this turn
 let isAnimating; // true while a move or attack animation is playing
 let movingIds; // the fighters being animated, which are hidden from their tiles
+let playId = 0; // goes up when play is interrupted, which cancels what was due next
 let turnLogEl; // the current turn's list of messages in the battle log
 
 // Touch screens cannot hover, so there the first tap on a tile previews it.
 let isTouch = false; // whether the last input was a touch
 let tappedTile; // the tile being previewed, or null
 
+// ---- Start page ----
+
+// Also leaves the run being played, which can be continued from its last save.
+function showHome() {
+  stopPlay();
+  const canContinue = resumeRun();
+  continueEl.hidden = !canContinue;
+  document.getElementById("replace-note").hidden = !canContinue;
+  // Only the best next step stands out.
+  const isNewcomer = !canContinue && !isTutorialDone();
+  document.getElementById("start").classList.toggle("quiet", canContinue || isNewcomer);
+  document.getElementById("start-tutorial").classList.toggle("quiet", !isNewcomer);
+  if (canContinue) {
+    document.getElementById("continue-details").textContent =
+      `Level ${levelIndex + 1} of ${LEVELS.length}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
+  }
+  difficultyEl.value = settings.difficulty;
+  renderDifficultyText();
+  document.getElementById("records").textContent = `Best level ${records.bestLevel} · Runs won ${records.runsWon} 🏆`;
+  showPage(homeEl);
+}
+
+function showPage(pageEl) {
+  homeEl.hidden = pageEl !== homeEl;
+  gameEl.hidden = pageEl !== gameEl;
+  scrollTo(0, 0);
+}
+
+function renderDifficultyText() {
+  document.getElementById("difficulty-text").textContent = DIFFICULTIES[difficultyEl.value].text;
+}
+
 // ---- Runs and levels ----
 
 function startRun() {
-  hero = structuredClone(HERO);
+  isTutorial = false;
+  levels = LEVELS;
+  difficulty = settings.difficulty;
+  startFirstLevel();
+}
+
+function startTutorial() {
+  writeSaved(TUTORIAL_KEY, true);
+  isTutorial = true;
+  levels = TUTORIAL_LEVELS;
+  difficulty = "normal";
+  hint = null;
+  shownHints = [];
+  startFirstLevel();
+}
+
+function restart() {
+  if (isTutorial) startTutorial();
+  else startRun();
+}
+
+function startFirstLevel() {
+  stopPlay();
+  showPage(gameEl);
   ownedUpgrades = [];
+  buildHero();
+  runStats = { turns: 0, kills: 0, damageDealt: 0, damageTaken: 0, defeatedBy: null };
   startLevel(0);
 }
 
-function startLevel(index) {
-  const { enemies } = LEVELS[index];
-  const heroHealth = index === 0 ? hero.maxHealth : health.player;
-  levelIndex = index;
+function buildHero() {
+  hero = structuredClone(HERO);
+  for (const id of ownedUpgrades) UPGRADES[id].apply(hero);
+}
+
+// Puts the level's fighters at their starting positions, with full health.
+function setUpFighters() {
+  const { enemies } = levels[levelIndex];
+  const { enemyDamage } = DIFFICULTIES[difficulty];
   fighters = { player: hero };
-  health = { player: heroHealth };
+  health = { player: hero.maxHealth };
   position = { player: hero.start };
 
   const counts = {};
@@ -70,15 +223,28 @@ function startLevel(index) {
     counts[type] = (counts[type] ?? 0) + 1;
     const id = `${type}${counts[type]}`;
     const isNumbered = enemies.filter((other) => other.type === type).length > 1;
-    const stats = { ...ENEMY_TYPES[type], ...enemy };
+    const stats = structuredClone({ ...ENEMY_TYPES[type], ...enemy });
     if (isNumbered) stats.name += ` ${counts[type]}`;
+    stats.attack = Math.round(stats.attack * enemyDamage);
+    if (stats.fire) {
+      stats.fire.damage = Math.round(stats.fire.damage * enemyDamage);
+      stats.fire.scorchDamage = Math.round(stats.fire.scorchDamage * enemyDamage);
+    }
     fighters[id] = stats;
     health[id] = stats.maxHealth;
     position[id] = enemy.start;
   }
+}
 
-  rocks = generateRocks();
+function startLevel(index) {
+  const heroHealth = index === 0 ? hero.maxHealth : health.player;
+  levelIndex = index;
+  setUpFighters();
+  health.player = heroHealth;
+
+  rocks = levels[index].rocks ?? generateRocks();
   fire = null;
+  scorched = [];
   cooldowns = {};
   round = 0;
   outcome = null;
@@ -86,12 +252,45 @@ function startLevel(index) {
   targetId = null;
   isAnimating = false;
   movingIds = [];
+  isLooking = false;
+  hasLooked = false;
   saveRecords({ bestLevel: Math.max(records.bestLevel, index + 1) });
 
   buildCards();
   buildAttackButtons();
   logLevelStart();
   startTurn("player");
+  introduceEnemies();
+}
+
+// Explains the level's enemies that the player has not met before, once per
+// browser. The tutorial has its own hints instead.
+function introduceEnemies() {
+  const types = newEnemyTypes();
+  if (types.length === 0) return;
+  const rows = types.flatMap((type) => {
+    const { sprite, name, about } = ENEMY_TYPES[type];
+    return [createElement("dt", "", createElement("span", "icon", sprite), name), createElement("dd", "", about)];
+  });
+  showPopup(types.length === 1 ? "New enemy" : "New enemies", [createElement("dl", "", ...rows)], "Got it");
+}
+
+function showPopup(title, content, buttonText) {
+  document.getElementById("popup-title").textContent = title;
+  document.getElementById("popup-body").replaceChildren(...content);
+  document.getElementById("close-popup").textContent = buttonText;
+  if (!popupEl.open) popupEl.showModal();
+}
+
+function newEnemyTypes() {
+  if (isTutorial) return [];
+  const met = metEnemyTypes();
+  return [...new Set(levels[levelIndex].enemies.map(({ type }) => type))].filter((type) => !met.includes(type));
+}
+
+function metEnemyTypes() {
+  const met = readSaved(MET_KEY);
+  return Array.isArray(met) ? met : [];
 }
 
 // Ends the level if one side is defeated. Returns whether it did.
@@ -102,19 +301,24 @@ function checkLevelOver() {
   fire = null;
   if (!isAlive("player")) {
     outcome = "lost";
-  } else if (levelIndex === LEVELS.length - 1) {
+    clearSavedRun();
+  } else if (levelIndex === levels.length - 1) {
     outcome = "won";
+    clearSavedRun();
     saveRecords({ runsWon: records.runsWon + 1 });
   } else {
     outcome = "cleared";
-    healFighter("player", HEAL_BETWEEN_LEVELS);
+    healFighter("player", DIFFICULTIES[difficulty].healing);
     upgradeChoices = pickUpgradeChoices();
+    saveRun();
   }
+  playEffect(outcome);
   render();
   return true;
 }
 
 function pickUpgradeChoices() {
+  if (levels[levelIndex].upgrades) return levels[levelIndex].upgrades;
   const available = shuffled(Object.keys(UPGRADES)).filter((id) => UPGRADES[id].isAvailable?.(hero) ?? true);
   const special = available.find((id) => UPGRADES[id].special);
   const choices = special ? [special, ...available.filter((id) => id !== special)] : available;
@@ -137,23 +341,133 @@ function shuffled(items) {
   return result;
 }
 
-function loadRecords() {
+// ---- Saving ----
+
+function readSaved(key) {
   try {
-    const { bestLevel, runsWon } = JSON.parse(localStorage.getItem(PROGRESS_KEY));
-    if (Number.isInteger(bestLevel) && Number.isInteger(runsWon)) return { bestLevel, runsWon };
+    return JSON.parse(localStorage.getItem(key));
   } catch {
-    // Nothing saved yet, or the browser blocks storage.
+    return null; // Unreadable, or the browser blocks storage.
   }
+}
+
+function writeSaved(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // It still counts until the page is closed.
+  }
+}
+
+function loadRecords() {
+  const { bestLevel, runsWon } = readSaved(PROGRESS_KEY) ?? {};
+  if (Number.isInteger(bestLevel) && Number.isInteger(runsWon)) return { bestLevel, runsWon };
   return { bestLevel: 1, runsWon: 0 };
 }
 
 function saveRecords(changes) {
+  if (isTutorial) return;
   records = { ...records, ...changes };
+  writeSaved(PROGRESS_KEY, records);
+}
+
+function loadSettings() {
+  const loaded = { sound: false, fastEnemies: false, difficulty: "normal", ...readSaved(SETTINGS_KEY) };
+  if (!DIFFICULTIES[loaded.difficulty]) loaded.difficulty = "normal";
+  return loaded;
+}
+
+function changeSettings(changes) {
+  settings = { ...settings, ...changes };
+  writeSaved(SETTINGS_KEY, settings);
+}
+
+// Runs are saved at the start of each of the player's turns and after clearing
+// a level, so reloading the page goes back to there.
+function saveRun() {
+  if (isTutorial) return;
+  writeSaved(RUN_KEY, {
+    version: RUN_VERSION,
+    difficulty,
+    ownedUpgrades,
+    levelIndex,
+    health,
+    position,
+    rocks,
+    fire,
+    scorched,
+    cooldowns,
+    round,
+    outcome,
+    upgradeChoices,
+    targetId,
+    runStats,
+  });
+}
+
+function clearSavedRun() {
+  if (isTutorial) return;
+  writeSaved(RUN_KEY, null);
+}
+
+// Continues the saved run. Returns whether there was one that could be.
+function resumeRun() {
+  isTutorial = false;
+  levels = LEVELS;
+  const saved = readSaved(RUN_KEY);
+  if (saved?.version !== RUN_VERSION) return false;
   try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(records));
+    ({ difficulty, ownedUpgrades, levelIndex } = saved);
+    buildHero();
+    setUpFighters();
+    // The level may have been changed since.
+    if (Object.keys(fighters).join() !== Object.keys(saved.health).join()) return false;
+    ({ health, position, rocks, fire, scorched, cooldowns, round, outcome } = saved);
+    ({ upgradeChoices, targetId, runStats } = saved);
+    turn = outcome === "cleared" ? "over" : "player";
+    hasMoved = false;
+    isAnimating = false;
+    movingIds = [];
+    tappedTile = null;
+    buildCards();
+    buildAttackButtons();
+    logLevelStart();
+    log("Your run was restored.");
+    if (turn === "player") logTurnStart("player");
+    render();
+    return true;
   } catch {
-    // The records still count until the page is closed.
+    return false;
   }
+}
+
+// ---- Tutorial ----
+
+function isTutorialDone() {
+  return records.bestLevel > 1 || readSaved(TUTORIAL_KEY) === true;
+}
+
+// The hint for what the player could do now. While they have to wait, it stays
+// the same.
+function pickHint() {
+  if (outcome === "cleared") return "upgrade";
+  if (!canPlayerAct()) return hint;
+  const inRange = enemyIds().filter((id) => playerAttacksOn(id).length > 0);
+  if (levelIndex === 0) {
+    if (runStats.damageDealt === 0) return inRange.length > 0 ? "attack" : "move";
+    return hasLooked ? "heavy" : "threat";
+  }
+  if (round === 1) return hasLooked ? "endTurn" : "archer";
+  if (!isAlive("goblin1")) return "chase";
+  return inRange.includes("goblin1") ? "goblin" : "wait";
+}
+
+function showHint(id) {
+  const isCurrent = isTutorial && hint === id && (canPlayerAct() || outcome === "cleared");
+  if (!isCurrent || shownHints.includes(id) || popupEl.open) return;
+  shownHints.push(id);
+  const { title, text, task } = HINTS[id];
+  showPopup(title, [createElement("p", "", text), createElement("p", "task", task)], id === "upgrade" ? "Got it" : "Try it");
 }
 
 // ---- Turns ----
@@ -164,12 +478,14 @@ function startTurn(fighterId) {
   tappedTile = null;
   if (turn === "player") {
     round++;
+    runStats.turns++;
     for (const id of Object.keys(cooldowns)) cooldowns[id] = Math.max(0, cooldowns[id] - 1);
     updateTarget();
+    saveRun();
   }
   logTurnStart(turn);
   render();
-  if (turn !== "player") setTimeout(startEnemyTurn, TURN_DELAY_MS);
+  if (turn !== "player") later(startEnemyTurn, paced(TURN_DELAY_MS));
 }
 
 function endTurn() {
@@ -181,6 +497,24 @@ function endTurn() {
     next = (next + 1) % order.length;
   } while (!isAlive(order[next]));
   startTurn(order[next]);
+}
+
+// Calls `action` after a delay, unless the run is left or restarted before then.
+function later(action, ms) {
+  const id = playId;
+  setTimeout(() => {
+    if (id === playId) action();
+  }, ms);
+}
+
+function stopPlay() {
+  playId++;
+  effectsEl.replaceChildren();
+}
+
+// How long something should take, given that enemy turns can be sped up.
+function paced(ms) {
+  return settings.fastEnemies && turn !== "player" ? ms * FAST_PACE : ms;
 }
 
 function enemyIds() {
@@ -349,16 +683,20 @@ function threatenedTiles(enemyId) {
 function performAttack(attackerId, attackId, victimIds, onDone) {
   const attack = fighters[attackerId].attacks[attackId];
   const from = position[attackerId];
-  const duration = 120 + 40 * Math.max(...victimIds.map((id) => distance(from, position[id])));
+  const duration = paced(120 + 40 * Math.max(...victimIds.map((id) => distance(from, position[id]))));
 
   isAnimating = true;
   render();
   for (const id of victimIds) showProjectile(from, position[id], attack, duration);
-  setTimeout(() => {
+  later(() => {
     isAnimating = false;
     const hitIds = victimIds.filter((id) => strike(attackerId, attack, id));
     if (checkLevelOver()) return;
-    pushBack(attackerId, attack.push ?? 0, hitIds.filter(isAlive), onDone);
+    if (attack.push) {
+      pushBack(attackerId, attack.push, hitIds.filter(isAlive), onDone);
+    } else {
+      onDone();
+    }
   }, duration);
 }
 
@@ -369,37 +707,54 @@ function strike(attackerId, attack, victimId) {
   if (Math.random() >= attack.hitChance) {
     log(`${attacker.name} uses ${attack.name} on ${victim.name} and misses!`);
     showFloatingText(position[victimId], "Miss");
+    playEffect("miss");
     return false;
   }
 
   const damage = damageOf(attacker, attack);
   log(`${attacker.name} uses ${attack.name} on ${victim.name} for ${damage} damage.`);
-  damageFighter(victimId, damage);
-  if (!isAlive(victimId) && attacker.healOnKill > 0) healFighter(attackerId, attacker.healOnKill);
+  const isAdjacent = distance(position[attackerId], position[victimId]) === 1;
+  damageFighter(victimId, damage, `${attacker.name}'s ${attack.name}`);
+  if (!isAlive(victimId) && isAdjacent) healFighter(attackerId, attacker.healOnKill ?? 0);
   return true;
 }
 
-function damageFighter(fighterId, damage) {
+// `cause` is what the run summary says if this defeats the hero.
+function damageFighter(fighterId, damage, cause) {
+  playEffect(fighterId === "player" ? "hurt" : "hit");
+  const lost = Math.min(damage, health[fighterId]);
+  runStats[fighterId === "player" ? "damageTaken" : "damageDealt"] += lost;
   health[fighterId] = Math.max(0, health[fighterId] - damage);
   showFloatingText(position[fighterId], `-${damage}`);
   if (isAlive(fighterId)) return;
   log(`${fighters[fighterId].name} is defeated!`);
-  if (fire?.ownerId === fighterId) fire = null;
+  if (fighterId === "player") {
+    runStats.defeatedBy = cause;
+  } else {
+    runStats.kills++;
+  }
+  if (fighters[fighterId].fire) {
+    fire = null;
+    scorched = [];
+  }
 }
 
 function healFighter(fighterId, amount) {
   const { name, maxHealth } = fighters[fighterId];
   const healed = Math.min(amount, maxHealth - health[fighterId]);
   if (healed === 0) return;
+  playEffect("heal");
   health[fighterId] += healed;
   log(`${name} heals ${healed}.`);
   showFloatingText(position[fighterId], `+${healed}`);
 }
 
-// Pushes fighters straight away from the attacker, until something is in the way.
-function pushBack(attackerId, tiles, victimIds, onDone) {
+// Pushes fighters straight away from the attacker. Those stopped early by a
+// rock, the edge or another fighter are slammed into it, which hurts.
+function pushBack(attackerId, { tiles, slamDamage }, victimIds, onDone) {
   const from = position[attackerId];
   const moves = [];
+  const slammedIds = [];
   for (const id of victimIds) {
     const rowStep = Math.sign(position[id].row - from.row);
     const colStep = Math.sign(position[id].col - from.col);
@@ -407,15 +762,24 @@ function pushBack(attackerId, tiles, victimIds, onDone) {
     while (path.length <= tiles) {
       const last = path[path.length - 1];
       const next = { row: last.row + rowStep, col: last.col + colStep };
-      if (!isOnGrid(next) || isRock(next) || livingFighterAt(next)) break;
+      if (!isOnGrid(next) || isRock(next) || livingFighterAt(next)) {
+        slammedIds.push(id);
+        break;
+      }
       path.push(next);
     }
-    if (path.length > 1) {
-      moves.push({ id, path });
-      log(`${fighters[id].name} is knocked back.`);
-    }
+    moves.push({ id, path });
+    log(`${fighters[id].name} is knocked back.`);
   }
-  animateMoves(moves, STEP_MS, onDone);
+
+  animateMoves(moves, STEP_MS, () => {
+    for (const id of slammedIds) {
+      log(`${fighters[id].name} slams into something for ${slamDamage} damage.`);
+      damageFighter(id, slamDamage);
+      if (!isAlive(id)) healFighter(attackerId, fighters[attackerId].healOnKill ?? 0);
+    }
+    if (!checkLevelOver()) onDone();
+  });
 }
 
 // Walks the fighter to a tile found by reachableTiles, then calls `onArrival`.
@@ -443,17 +807,18 @@ function animateMoves(moves, stepMs, onDone) {
     return;
   }
 
+  const pace = paced(stepMs);
   isAnimating = true;
   movingIds = actual.map(({ id }) => id);
   render();
-  const walkers = actual.map(({ id, path }) => showWalk(id, path, stepMs));
+  const walkers = actual.map(({ id, path }) => showWalk(id, path, pace));
   const longest = Math.max(...actual.map(({ path }) => path.length - 1));
-  setTimeout(() => {
+  later(() => {
     for (const walker of walkers) walker.remove();
     isAnimating = false;
     movingIds = [];
     onDone();
-  }, longest * stepMs);
+  }, longest * pace);
 }
 
 // ---- Player ----
@@ -515,16 +880,16 @@ function updateTarget() {
 // ---- Enemies ----
 
 function startEnemyTurn() {
-  if (fire?.ownerId === turn) {
-    burnTiles(() => enemyAct(endTurn));
-  } else if (fighters[turn].fire) {
+  if (!fighters[turn].fire) {
+    enemyAct(endTurn);
+    return;
+  }
+  burnTiles(() =>
     enemyAct(() => {
       markTilesToBurn();
       endTurn();
-    });
-  } else {
-    enemyAct(endTurn);
-  }
+    })
+  );
 }
 
 // Moves, then heals an ally or attacks if possible, then calls `onDone`.
@@ -534,10 +899,10 @@ function enemyAct(onDone) {
     const attackIds = attacksReaching(turn, position[turn], position.player);
     render();
     if (patientId) {
-      setTimeout(() => performHeal(turn, patientId, onDone), TURN_DELAY_MS);
+      later(() => performHeal(turn, patientId, onDone), paced(TURN_DELAY_MS));
     } else if (attackIds.length > 0) {
       const attackId = attackIds[Math.floor(Math.random() * attackIds.length)];
-      setTimeout(() => performAttack(turn, attackId, ["player"], onDone), TURN_DELAY_MS);
+      later(() => performAttack(turn, attackId, ["player"], onDone), paced(TURN_DELAY_MS));
     } else {
       onDone();
     }
@@ -574,11 +939,11 @@ function findPatient(enemyId, from) {
 
 function performHeal(healerId, patientId, onDone) {
   const { name, heal } = fighters[healerId];
-  const duration = 120 + 40 * distance(position[healerId], position[patientId]);
+  const duration = paced(120 + 40 * distance(position[healerId], position[patientId]));
   isAnimating = true;
   render();
   showProjectile(position[healerId], position[patientId], heal, duration);
-  setTimeout(() => {
+  later(() => {
     isAnimating = false;
     log(`${name} uses ${heal.name} on ${fighters[patientId].name}.`);
     healFighter(patientId, heal.amount);
@@ -586,32 +951,59 @@ function performHeal(healerId, patientId, onDone) {
   }, duration);
 }
 
+// Marks the ground around the hero, and some tiles at the edge of the scorched
+// ground so that it spreads.
 function markTilesToBurn() {
   const { name, fire: blast } = fighters[turn];
-  const tiles = allTiles().filter((tile) => distance(tile, position.player) <= blast.radius && !isRock(tile));
-  fire = { ownerId: turn, tiles };
+  const open = allTiles().filter((tile) => !isRock(tile));
+  const around = open.filter((tile) => distance(tile, position.player) <= blast.radius);
+  const edge = open.filter(
+    (tile) =>
+      !includesTile(around, tile) &&
+      !includesTile(scorched, tile) &&
+      scorched.some((other) => distance(other, tile) === 1)
+  );
+  fire = { ownerId: turn, tiles: [...around, ...shuffled(edge).slice(0, blast.spread)] };
   log(`${name} breathes in. The 🔥 tiles will burn on its next turn!`);
 }
 
+// Burns the marked tiles, which stay scorched, and hurts the hero if it is on
+// either. Then calls `onDone`, unless that defeated the hero.
 function burnTiles(onDone) {
   const { name, fire: blast } = fighters[turn];
-  const { tiles } = fire;
+  const marked = fire?.tiles ?? [];
+  const isBlasted = includesTile(marked, position.player);
+  const isOnScorched = !isBlasted && includesTile(scorched, position.player);
+  if (marked.length === 0 && !isOnScorched) {
+    onDone();
+    return;
+  }
+
   isAnimating = true;
-  for (const tile of tiles) showFlame(tile);
-  setTimeout(() => {
+  playEffect("fire");
+  for (const tile of marked.length > 0 ? marked : [position.player]) showFlame(tile);
+  later(() => {
     isAnimating = false;
     fire = null;
-    if (includesTile(tiles, position.player)) {
+    scorched.push(...marked.filter((tile) => !includesTile(scorched, tile)));
+    if (isBlasted) {
       log(`${name}'s ${blast.name} burns ${hero.name} for ${blast.damage} damage.`);
-      damageFighter("player", blast.damage);
+      damageFighter("player", blast.damage, `${name}'s ${blast.name}`);
+    } else if (isOnScorched) {
+      log(`The scorched ground burns ${hero.name} for ${blast.scorchDamage} damage.`);
+      damageFighter("player", blast.scorchDamage, "Scorched ground");
     } else {
-      log(`${name}'s ${blast.name} misses ${hero.name}.`);
+      log(`${name}'s ${blast.name} misses ${hero.name}, but the ground stays scorched.`);
     }
     if (!checkLevelOver()) onDone();
-  }, FIRE_MS);
+  }, paced(FIRE_MS));
 }
 
 // ---- Effects ----
+
+function playEffect(name) {
+  if (settings.sound) playSound(name);
+}
 
 function prefersReducedMotion() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -702,10 +1094,10 @@ function addLogBlock(title, note, color) {
 }
 
 function logLevelStart() {
-  const { name, hint } = LEVELS[levelIndex];
+  const { name, hint: advice } = levels[levelIndex];
   logEl.replaceChildren();
-  addLogBlock(name, `Level ${levelIndex + 1}`, "#f2c14e");
-  log(hint);
+  addLogBlock(name, `${isTutorial ? "Tutorial" : "Level"} ${levelIndex + 1}`, "#f2c14e");
+  log(advice);
 }
 
 function logTurnStart(fighterId) {
@@ -787,22 +1179,28 @@ function createEnemyCard(ids) {
   const fighter = fighters[ids[0]];
   const { name } = ENEMY_TYPES[fighter.type];
   const card = createCard(ids.length > 1 ? `${name} ×${ids.length}` : name, fighter, ids);
+  card.append(...createAbilityRows(fighter));
+  card.addEventListener("mouseenter", renderPreviews);
+  card.addEventListener("mouseleave", renderPreviews);
+  return card;
+}
 
+// What an enemy can do: a row for each attack or other ability.
+function createAbilityRows(fighter) {
+  const rows = [];
   for (const attack of Object.values(fighter.attacks)) {
-    card.append(createElement("p", "detail", attack.name, createAttackStats(fighter, attack)));
+    rows.push(createElement("p", "detail", attack.name, createAttackStats(fighter, attack)));
   }
   if (fighter.heal) {
     const { amount, range } = fighter.heal;
     const stats = createElement("span", "stats", createStat("healing", amount), createStat("attackRange", range));
-    card.append(createElement("p", "detail", fighter.heal.name, stats));
+    rows.push(createElement("p", "detail", fighter.heal.name, stats));
   }
   if (fighter.fire) {
-    const stats = createElement("span", "stats", createStat("attack", fighter.fire.damage), createStat("fire", "tiles"));
-    card.append(createElement("p", "detail", fighter.fire.name, stats));
+    const stats = createElement("span", "stats", createStat("fire", fighter.fire.damage), createStat("scorched", fighter.fire.scorchDamage));
+    rows.push(createElement("p", "detail", fighter.fire.name, stats));
   }
-  card.addEventListener("mouseenter", renderPreviews);
-  card.addEventListener("mouseleave", renderPreviews);
-  return card;
+  return rows;
 }
 
 function createHealthRow(id, label) {
@@ -829,10 +1227,13 @@ function buildAttackButtons() {
 
 function render() {
   renderCards();
+  renderTargetCard();
   renderBoard();
   renderPreviews();
   renderControls();
   renderUpgrades();
+  renderSummary();
+  renderTutorial();
 }
 
 function renderCards() {
@@ -849,6 +1250,21 @@ function renderCards() {
   }
 }
 
+// On small screens the enemy cards are far down the page, so there the current
+// target is also described right below the board.
+function renderTargetCard() {
+  const fighter = fighters[targetId];
+  const stats = createElement(
+    "span",
+    "stats",
+    createStat("health", `${health[targetId]}/${fighter.maxHealth}`),
+    createStat("moveRange", fighter.moveRange)
+  );
+  const header = createElement("header", "", createElement("h2", "", `${fighter.sprite} ${fighter.name}`), stats);
+  targetCardEl.replaceChildren(header, ...createAbilityRows(fighter));
+  targetCardEl.hidden = turn === "over";
+}
+
 function renderBoard() {
   const canMove = canPlayerAct() && !hasMoved;
   const reachable = canMove ? reachableTiles("player").slice(1) : [];
@@ -861,21 +1277,32 @@ function renderBoard() {
     const isReachable = includesTile(reachable, tile);
     const isBurning = fire !== null && includesTile(fire.tiles, tile);
 
+    const isScorched = includesTile(scorched, tile);
+
     let label = `Row ${tile.row + 1}, column ${tile.col + 1}`;
     if (occupant) label += `, ${fighters[occupant].name}`;
     if (isEnemy) label += occupant === targetId ? ", current target" : ", select as target";
     if (isRock(tile)) label += ", rock";
     if (isBurning) label += ", about to burn";
+    if (isScorched) label += ", scorched";
     if (isReachable) label += ", move here";
 
-    let text = isBurning ? "🔥" : "";
+    let text = isScorched ? STATS.scorched.icon : "";
+    if (isBurning) text = STATS.fire.icon;
     if (occupant && !movingIds.includes(occupant)) text = fighters[occupant].sprite;
 
     tileEl.textContent = text;
     tileEl.setAttribute("aria-label", label);
     tileEl.disabled = !(isReachable || (isEnemy && canPlayerAct()));
+    // The health bar at the bottom of the tile.
+    const hasBar = occupant !== undefined && isAlive(occupant) && !movingIds.includes(occupant);
+    const share = hasBar ? health[occupant] / fighters[occupant].maxHealth : 0;
+    tileEl.style.setProperty("--health", share);
+    tileEl.classList.toggle("has-health", hasBar);
+    tileEl.classList.toggle("low-health", hasBar && share <= 0.3);
     tileEl.classList.toggle("rock", isRock(tile));
     tileEl.classList.toggle("burning", isBurning);
+    tileEl.classList.toggle("scorched", isScorched);
     tileEl.classList.toggle("reachable", isReachable);
     tileEl.classList.toggle("boss", isEnemy && Boolean(fighters[occupant].isBoss));
     tileEl.classList.toggle("active", occupant !== undefined && occupant === turn);
@@ -892,6 +1319,16 @@ function renderPreviews() {
   const tileEls = [...boardEl.children];
   const { enemyId, moveTile } = canPlayerAct() ? pointedAt() : {};
   const threatened = enemyId ? threatenedTiles(enemyId) : [];
+  const askedFor = { threat: "ogre1", archer: "archer1" }[hint];
+  // Its card does not count, as that can end up under a resting pointer.
+  const isOnTile = enemyId && (isTouch || tileElement(position[enemyId]).matches(":hover, :focus-visible"));
+  if (isTutorial && isOnTile && enemyId === askedFor && !isLooking) {
+    isLooking = true;
+    later(() => {
+      hasLooked = true;
+      renderTutorial();
+    }, LOOK_MS);
+  }
   const from = moveTile ?? null;
 
   const attackCount = readyAttacks("player").length;
@@ -933,7 +1370,10 @@ function renderControls() {
   const attacks = canPlayerAct() ? playerAttacksOn(targetId) : [];
   const isOver = turn === "over";
 
-  progressEl.textContent = `Level ${levelIndex + 1}/${LEVELS.length} · Best ${records.bestLevel} · 🏆 ${records.runsWon}`;
+  const mode = difficulty === "normal" ? "" : ` ${DIFFICULTIES[difficulty].name}`;
+  progressEl.textContent = isTutorial
+    ? `Tutorial ${levelIndex + 1}/${levels.length}`
+    : `Level ${levelIndex + 1}/${LEVELS.length}${mode} · Best ${records.bestLevel} · 🏆 ${records.runsWon}`;
   statusEl.textContent = statusText();
   for (const button of attacksEl.children) {
     const id = button.dataset.attack;
@@ -944,10 +1384,18 @@ function renderControls() {
   endTurnEl.disabled = !canPlayerAct();
   endTurnEl.hidden = isOver;
   restartEl.hidden = !isOver || outcome === "cleared";
-  restartEl.textContent = outcome === "won" ? "Start a new run" : "Try again from level 1";
+  leaveEl.hidden = restartEl.hidden;
+  document.getElementById("quit-note").hidden = isTutorial || !restartEl.hidden;
+  // Finishing the tutorial leads back to the start page, to choose a difficulty.
+  const isTutorialWon = isTutorial && outcome === "won";
+  if (isTutorialWon) restartEl.hidden = true;
+  leaveEl.classList.toggle("quiet", !isTutorialWon);
+  restartEl.textContent = outcome === "won" ? "Start a new run" : "Try again";
 }
 
 function statusText() {
+  if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
+  if (isTutorial && outcome === "won") return "🎓 Tutorial complete! You are ready for a real run.";
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
   if (outcome === "won") return "🏆 You beat every level!";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
@@ -963,6 +1411,39 @@ function attackProblem(attackId) {
   if (wait) return `Ready in ${wait} ${wait === 1 ? "turn" : "turns"}`;
   if (distance(position.player, position[targetId]) > attack.range) return "Too far";
   return attack.isLeap ? "No room to land" : "Rock in the way";
+}
+
+function renderTutorial() {
+  const isShowing = isTutorial && outcome !== "won" && outcome !== "lost";
+  tutorialEl.hidden = !isShowing;
+  statusEl.hidden = isShowing;
+  if (!isShowing) return;
+  hint = pickHint();
+  tutorialTextEl.textContent = HINTS[hint].task;
+  if (!shownHints.includes(hint)) later(() => showHint(hint), HINT_DELAY_MS);
+}
+
+function renderSummary() {
+  summaryEl.hidden = isTutorial || (outcome !== "won" && outcome !== "lost");
+  if (summaryEl.hidden) return;
+
+  const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
+  const upgrades = ownedUpgrades.map((id) => UPGRADES[id].icon);
+  const rows = {
+    Difficulty: DIFFICULTIES[difficulty].name,
+    "Level reached": `${levelIndex + 1}/${LEVELS.length}, ${LEVELS[levelIndex].name}`,
+    "Defeated by": defeatedBy,
+    "Health left": outcome === "won" ? `${health.player}/${hero.maxHealth}` : null,
+    Turns: turns,
+    "Enemies defeated": kills,
+    Damage: `${damageDealt} dealt, ${damageTaken} taken`,
+    Upgrades: upgrades.join(" ") || "None",
+  };
+  summaryEl.replaceChildren(
+    ...Object.entries(rows)
+      .filter(([, value]) => value !== null)
+      .flatMap(([label, value]) => [createElement("dt", "", label), createElement("dd", "", `${value}`)])
+  );
 }
 
 function renderUpgrades() {
@@ -1012,6 +1493,39 @@ document.addEventListener("keydown", () => (isTouch = false), true);
 endTurnEl.addEventListener("click", () => {
   if (canPlayerAct()) endTurn();
 });
-restartEl.addEventListener("click", startRun);
+restartEl.addEventListener("click", restart);
 
-startRun();
+leaveEl.addEventListener("click", showHome);
+document.getElementById("restart-run").addEventListener("click", restart);
+document.getElementById("quit-run").addEventListener("click", showHome);
+continueEl.addEventListener("click", () => {
+  showPage(gameEl);
+  if (turn !== "over") introduceEnemies(); // in case the page was closed before reading it
+});
+document.getElementById("close-popup").addEventListener("click", () => popupEl.close());
+popupEl.addEventListener("close", () => writeSaved(MET_KEY, [...metEnemyTypes(), ...newEnemyTypes()]));
+
+for (const [id, { name }] of Object.entries(DIFFICULTIES)) difficultyEl.append(new Option(name, id));
+difficultyEl.addEventListener("change", renderDifficultyText);
+document.getElementById("new-run").addEventListener("submit", (event) => {
+  event.preventDefault();
+  changeSettings({ difficulty: difficultyEl.value });
+  startRun();
+});
+
+// The settings are on both the start page and the menu.
+const settingEls = document.querySelectorAll("[data-setting]");
+for (const checkbox of settingEls) {
+  const { setting } = checkbox.dataset;
+  checkbox.checked = settings[setting];
+  checkbox.addEventListener("change", () => {
+    changeSettings({ [setting]: checkbox.checked });
+    for (const other of settingEls) other.checked = settings[other.dataset.setting];
+    if (setting === "sound") playEffect("heal");
+  });
+}
+
+document.getElementById("start-tutorial").addEventListener("click", startTutorial);
+document.getElementById("leave-tutorial").addEventListener("click", showHome);
+
+showHome();

@@ -1,4 +1,4 @@
-# Turn Game
+# Watch Your Step, Wizard
 
 A turn-based tactics game in the browser: fight through six levels on a 10 x 10 grid, getting stronger after each one. Play it at https://nosborn2003-ux.github.io/turn-game/, or open `index.html`; there is nothing to install or build.
 
@@ -15,7 +15,7 @@ On a touch screen, tap a blue tile once to preview it and again to move there. T
 
 Rocks block movement and attacks, and are placed at random each level. Tiles are counted horizontally and vertically, so a diagonal neighbour is 2 tiles away.
 
-In the game, stats are shown as emojis; the **Key** button at the top explains them.
+In the game, stats are shown as emojis; the **Help** button at the top explains them. **Play tutorial** on the start page is a short practice run: two fights with step-by-step pop-ups, and an upgrade to choose in between. It does not affect your saved run or records.
 
 ## A run
 
@@ -28,17 +28,40 @@ In the game, stats are shown as emojis; the **Key** button at the top explains t
 | 5. Field Medic | Ogre and healer |
 | 6. The Dragon | Dragon and 2 goblins |
 
-- **Ogre:** walks up to you and hits hard.
+The first time you meet each kind of enemy, a pop-up explains what it does.
+
+- **Ogre:** walks up to you and hits hard, but can miss.
 - **Archer:** shoots from as far away as it can.
 - **Goblin:** fast, but falls to a single hit.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
-- **Dragon:** bites, and every other turn marks the ground around you with 🔥. Marked tiles burn at the start of its next turn, so get off them.
+- **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal 30 and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. If you are defeated, you start again from level 1.
+Your health carries over between levels. After each one you heal and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. If you are defeated, you start again from level 1.
 
-The highest level you have reached and the number of runs you have won (🏆) are saved in the browser. A run in progress is not saved.
+A run ends with a summary of how far you got, what defeated you, and your upgrades.
+
+Your progress is saved in the browser you play in: the current run, the highest level you have reached, the number of runs you have won (🏆), and your settings. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
+
+## Start page and settings
+
+Choose a difficulty on the start page and start a new run, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
+
+Both places have these settings:
+
+- **Sound effects:** off by default.
+- **Faster enemy turns:** shortens the pauses and animations while enemies act.
+
+| Difficulty | Enemy damage | Healing after each level |
+| --- | --- | --- |
+| Easy | 85% | 40 |
+| Normal | 100% | 30 |
+| Hard | 115% | 30 |
+
+To play it like an app on a phone, open the online version and choose **Add to Home Screen** from the browser's menu.
 
 ## Code
 
-- `config.js`: fighters, levels and upgrades. Change these to rebalance the game or add your own.
+- `config.js`: fighters, levels (including the tutorial's), upgrades and difficulties. Change these to rebalance the game or add your own.
 - `game.js`: the rules, enemy behaviour and page.
+- `sound.js`: the sound effects, generated in code.
+- `manifest.webmanifest` and `icons/`: the name and icon used on a phone's home screen.
