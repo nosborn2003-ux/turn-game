@@ -104,12 +104,14 @@ let settings = loadSettings(); // { sound, fastEnemies, difficulty }
 
 // The run
 let difficulty; // a key of DIFFICULTIES
-let records = loadRecords(); // { bestLevel, runsWon }
+let records = loadRecords(); // { bestLevel, runsWon, bestEndless }
 let hero; // the player's fighter, including upgrades
-let ownedUpgrades; // ids, in the order they were picked
+let ownedUpgrades; // ids, in the order they were picked, repeated for each level
 let levelIndex;
 let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
 let levels = LEVELS; // the ones being played: LEVELS or TUTORIAL_LEVELS
+let level; // the current one
+let isEndless = false; // whether levels are generated, with no last one
 let isTutorial = false; // the tutorial is a practice run, which is never saved
 let hint; // the current step, a key of HINTS
 let shownHints; // the steps whose pop-up has been shown
@@ -151,13 +153,15 @@ function showHome() {
   const isNewcomer = !canContinue && !isTutorialDone();
   document.getElementById("start").classList.toggle("quiet", canContinue || isNewcomer);
   document.getElementById("start-tutorial").classList.toggle("quiet", !isNewcomer);
+  document.getElementById("start-endless").classList.toggle("quiet", canContinue || isNewcomer);
   if (canContinue) {
+    const place = isEndless ? `Endless level ${levelIndex + 1}` : `Level ${levelIndex + 1} of ${LEVELS.length}`;
     document.getElementById("continue-details").textContent =
-      `Level ${levelIndex + 1} of ${LEVELS.length}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
+      `${place}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
   }
   difficultyEl.value = settings.difficulty;
   renderDifficultyText();
-  document.getElementById("records").textContent = `Best level ${records.bestLevel} · Runs won ${records.runsWon} 🏆`;
+  document.getElementById("records").textContent = `Best level ${records.bestLevel} · Runs won ${records.runsWon} 🏆 · Best endless level ${records.bestEndless || "-"}`;
   showPage(homeEl);
 }
 
@@ -175,7 +179,15 @@ function renderDifficultyText() {
 
 function startRun() {
   isTutorial = false;
+  isEndless = false;
   levels = LEVELS;
+  difficulty = settings.difficulty;
+  startFirstLevel();
+}
+
+function startEndless() {
+  isTutorial = false;
+  isEndless = true;
   difficulty = settings.difficulty;
   startFirstLevel();
 }
@@ -183,6 +195,7 @@ function startRun() {
 function startTutorial() {
   writeSaved(TUTORIAL_KEY, true);
   isTutorial = true;
+  isEndless = false;
   levels = TUTORIAL_LEVELS;
   difficulty = "normal";
   hint = null;
@@ -192,6 +205,7 @@ function startTutorial() {
 
 function restart() {
   if (isTutorial) startTutorial();
+  else if (isEndless) startEndless();
   else startRun();
 }
 
@@ -206,29 +220,59 @@ function startFirstLevel() {
 
 function buildHero() {
   hero = structuredClone(HERO);
-  for (const id of ownedUpgrades) UPGRADES[id].apply(hero);
+  const counts = {};
+  for (const id of ownedUpgrades) {
+    counts[id] = (counts[id] ?? 0) + 1;
+    UPGRADES[id].apply(hero, counts[id]);
+  }
+}
+
+function upgradeLevel(id) {
+  return ownedUpgrades.filter((owned) => owned === id).length;
+}
+
+function maxUpgradeLevel(id) {
+  return UPGRADES[id].levels?.length ?? Infinity;
+}
+
+// What the upgrade does at a level, counted from 1.
+function upgradeText(id, atLevel) {
+  const { levels: texts, text } = UPGRADES[id];
+  return texts ? texts[atLevel - 1] : text;
+}
+
+// The icons of the upgrades owned, with how many times each was picked.
+function ownedUpgradeIcons() {
+  return [...new Set(ownedUpgrades)].map((id) => {
+    const count = upgradeLevel(id);
+    const el = createElement("span", "stat", UPGRADES[id].icon + (count > 1 ? `×${count}` : ""));
+    el.title = `${UPGRADES[id].name}: ${upgradeText(id, count)}`;
+    return el;
+  });
 }
 
 // Puts the level's fighters at their starting positions, with full health.
 function setUpFighters() {
-  const { enemies } = levels[levelIndex];
-  const { enemyDamage } = DIFFICULTIES[difficulty];
+  const { enemies } = level;
   fighters = { player: hero };
   health = { player: hero.maxHealth };
   position = { player: hero.start };
 
   const counts = {};
   for (const enemy of enemies) {
-    const { type } = enemy;
+    const { type, growth = { health: 1, attack: 1 } } = enemy;
+    const attackScale = DIFFICULTIES[difficulty].enemyDamage * growth.attack;
     counts[type] = (counts[type] ?? 0) + 1;
     const id = `${type}${counts[type]}`;
     const isNumbered = enemies.filter((other) => other.type === type).length > 1;
     const stats = structuredClone({ ...ENEMY_TYPES[type], ...enemy });
     if (isNumbered) stats.name += ` ${counts[type]}`;
-    stats.attack = Math.round(stats.attack * enemyDamage);
+    stats.maxHealth = Math.round(stats.maxHealth * growth.health);
+    if (stats.heal) stats.heal.amount = Math.round(stats.heal.amount * growth.health);
+    stats.attack = Math.round(stats.attack * attackScale);
     if (stats.fire) {
-      stats.fire.damage = Math.round(stats.fire.damage * enemyDamage);
-      stats.fire.scorchDamage = Math.round(stats.fire.scorchDamage * enemyDamage);
+      stats.fire.damage = Math.round(stats.fire.damage * attackScale);
+      stats.fire.scorchDamage = Math.round(stats.fire.scorchDamage * attackScale);
     }
     fighters[id] = stats;
     health[id] = stats.maxHealth;
@@ -239,10 +283,11 @@ function setUpFighters() {
 function startLevel(index) {
   const heroHealth = index === 0 ? hero.maxHealth : health.player;
   levelIndex = index;
+  level = isEndless ? generateLevel(index) : levels[index];
   setUpFighters();
   health.player = heroHealth;
 
-  rocks = levels[index].rocks ?? generateRocks();
+  rocks = level.rocks ?? generateRocks();
   fire = null;
   scorched = [];
   cooldowns = {};
@@ -254,7 +299,8 @@ function startLevel(index) {
   movingIds = [];
   isLooking = false;
   hasLooked = false;
-  saveRecords({ bestLevel: Math.max(records.bestLevel, index + 1) });
+  const best = isEndless ? "bestEndless" : "bestLevel";
+  saveRecords({ [best]: Math.max(records[best], index + 1) });
 
   buildCards();
   buildAttackButtons();
@@ -285,7 +331,7 @@ function showPopup(title, content, buttonText) {
 function newEnemyTypes() {
   if (isTutorial) return [];
   const met = metEnemyTypes();
-  return [...new Set(levels[levelIndex].enemies.map(({ type }) => type))].filter((type) => !met.includes(type));
+  return [...new Set(level.enemies.map(({ type }) => type))].filter((type) => !met.includes(type));
 }
 
 function metEnemyTypes() {
@@ -302,24 +348,25 @@ function checkLevelOver() {
   if (!isAlive("player")) {
     outcome = "lost";
     clearSavedRun();
-  } else if (levelIndex === levels.length - 1) {
+  } else if (!isEndless && levelIndex === levels.length - 1) {
     outcome = "won";
     clearSavedRun();
     saveRecords({ runsWon: records.runsWon + 1 });
   } else {
     outcome = "cleared";
-    healFighter("player", DIFFICULTIES[difficulty].healing);
+    healFighter("player", Math.round((hero.maxHealth * DIFFICULTIES[difficulty].healing) / 100));
     upgradeChoices = pickUpgradeChoices();
     saveRun();
   }
   playEffect(outcome);
   render();
+  if (isTutorial && outcome === "won") later(showTutorialDone, HINT_DELAY_MS);
   return true;
 }
 
 function pickUpgradeChoices() {
-  if (levels[levelIndex].upgrades) return levels[levelIndex].upgrades;
-  const available = shuffled(Object.keys(UPGRADES)).filter((id) => UPGRADES[id].isAvailable?.(hero) ?? true);
+  if (level.upgrades) return level.upgrades;
+  const available = shuffled(Object.keys(UPGRADES)).filter((id) => upgradeLevel(id) < maxUpgradeLevel(id));
   const special = available.find((id) => UPGRADES[id].special);
   const choices = special ? [special, ...available.filter((id) => id !== special)] : available;
   return shuffled(choices.slice(0, UPGRADE_CHOICES));
@@ -327,8 +374,10 @@ function pickUpgradeChoices() {
 
 function chooseUpgrade(id) {
   if (outcome !== "cleared" || !upgradeChoices.includes(id)) return;
-  UPGRADES[id].apply(hero);
+  const { maxHealth } = hero;
   ownedUpgrades.push(id);
+  buildHero();
+  health.player += hero.maxHealth - maxHealth;
   startLevel(levelIndex + 1);
 }
 
@@ -339,6 +388,81 @@ function shuffled(items) {
     [result[last], result[other]] = [result[other], result[last]];
   }
   return result;
+}
+
+// ---- Endless levels ----
+
+function generateLevel(index) {
+  const { boss, enemies: options } = ENDLESS;
+  const extraLevels = Math.max(0, index + 1 - ENDLESS.steadyLevels);
+  const growthOf = (type) => {
+    const share = extraLevels * (type === boss.type ? boss.growthShare : 1);
+    return { health: 1 + ENDLESS.healthGrowth * share, attack: 1 + ENDLESS.attackGrowth * share };
+  };
+
+  let budget = Math.min(ENDLESS.firstBudget + ENDLESS.budgetPerLevel * index, ENDLESS.maxBudget);
+  const starts = shuffled(allTiles().filter(({ row }) => row <= 1));
+  const types = [];
+  if ((index + 1) % boss.every === 0) {
+    types.push(boss.type);
+    budget -= boss.cost;
+  }
+  while (types.length < ENDLESS.maxEnemies) {
+    const affordable = Object.keys(options).filter(
+      (type) =>
+        options[type].cost <= budget &&
+        types.filter((other) => other === type).length < options[type].max &&
+        (types.length > 0 || !ENEMY_TYPES[type].heal) // a healer needs someone to heal
+    );
+    if (affordable.length === 0) break;
+    const type = shuffled(affordable)[0];
+    types.push(type);
+    budget -= options[type].cost;
+  }
+  const enemies = types.map((type, i) => ({ type, start: starts[i], growth: growthOf(type) }));
+  while (enemies.length > 1 && estimateToll(enemies) > ENDLESS.maxToll * hero.maxHealth) enemies.pop();
+
+  const percent = (rate) => `${Math.round(rate * extraLevels * 100)}%`;
+  return {
+    name: describeEnemies(enemies.map(({ type }) => type)),
+    hint:
+      extraLevels === 0
+        ? "Endless mode: how far can you get?"
+        : `Enemies have up to ${percent(ENDLESS.healthGrowth)} more health and ${percent(ENDLESS.attackGrowth)} more attack.`,
+    enemies,
+  };
+}
+
+// Roughly how much damage the enemies would do if the hero stood among them and
+// defeated them one by one, the quickest first.
+function estimateToll(enemies) {
+  const average = (fighter, attacks) =>
+    attacks.reduce((sum, attack) => sum + damageOf(fighter, attack) * attack.hitChance, 0) / attacks.length;
+  const usable = Object.values(hero.attacks).filter((attack) => !attack.cooldown);
+  const heroDamage = Math.max(...usable.map((attack) => average(hero, [attack])));
+  let turns = 0;
+  return enemies
+    .map(({ type, growth }) => {
+      const { maxHealth, attacks, fire: blast } = ENEMY_TYPES[type];
+      const damage = average(ENEMY_TYPES[type], Object.values(attacks)) + (blast?.scorchDamage ?? 0);
+      return {
+        turnsToDefeat: Math.ceil((maxHealth * growth.health) / heroDamage),
+        damage: damage * DIFFICULTIES[difficulty].enemyDamage * growth.attack,
+      };
+    })
+    .sort((a, b) => a.turnsToDefeat - b.turnsToDefeat)
+    .reduce((toll, { turnsToDefeat, damage }) => toll + damage * (turns += turnsToDefeat), 0);
+}
+
+// Such as "2 Archers, Healer".
+function describeEnemies(types) {
+  return [...new Set(types)]
+    .map((type) => {
+      const count = types.filter((other) => other === type).length;
+      const { name } = ENEMY_TYPES[type];
+      return count > 1 ? `${count} ${name}s` : name;
+    })
+    .join(", ");
 }
 
 // ---- Saving ----
@@ -360,9 +484,9 @@ function writeSaved(key, value) {
 }
 
 function loadRecords() {
-  const { bestLevel, runsWon } = readSaved(PROGRESS_KEY) ?? {};
-  if (Number.isInteger(bestLevel) && Number.isInteger(runsWon)) return { bestLevel, runsWon };
-  return { bestLevel: 1, runsWon: 0 };
+  const loaded = { bestLevel: 1, runsWon: 0, bestEndless: 0, ...readSaved(PROGRESS_KEY) };
+  if (Object.values(loaded).every(Number.isInteger)) return loaded;
+  return { bestLevel: 1, runsWon: 0, bestEndless: 0 };
 }
 
 function saveRecords(changes) {
@@ -391,6 +515,7 @@ function saveRun() {
     difficulty,
     ownedUpgrades,
     levelIndex,
+    endlessLevel: isEndless ? level : null, // the others are in config.js
     health,
     position,
     rocks,
@@ -418,6 +543,8 @@ function resumeRun() {
   if (saved?.version !== RUN_VERSION) return false;
   try {
     ({ difficulty, ownedUpgrades, levelIndex } = saved);
+    isEndless = Boolean(saved.endlessLevel);
+    level = saved.endlessLevel ?? levels[levelIndex];
     buildHero();
     setUpFighters();
     // The level may have been changed since.
@@ -468,6 +595,11 @@ function showHint(id) {
   shownHints.push(id);
   const { title, text, task } = HINTS[id];
   showPopup(title, [createElement("p", "", text), createElement("p", "task", task)], id === "upgrade" ? "Got it" : "Try it");
+}
+
+function showTutorialDone() {
+  const text = "You know everything you need. Choose a difficulty and start a real run, or see how far you can get in endless mode.";
+  showPopup("🎓 Tutorial complete!", [createElement("p", "", text)], "Back to start page");
 }
 
 // ---- Turns ----
@@ -751,7 +883,8 @@ function healFighter(fighterId, amount) {
 
 // Pushes fighters straight away from the attacker. Those stopped early by a
 // rock, the edge or another fighter are slammed into it, which hurts.
-function pushBack(attackerId, { tiles, slamDamage }, victimIds, onDone) {
+function pushBack(attackerId, { tiles, slamMultiplier }, victimIds, onDone) {
+  const slamDamage = Math.round(fighters[attackerId].attack * slamMultiplier);
   const from = position[attackerId];
   const moves = [];
   const slammedIds = [];
@@ -1094,7 +1227,7 @@ function addLogBlock(title, note, color) {
 }
 
 function logLevelStart() {
-  const { name, hint: advice } = levels[levelIndex];
+  const { name, hint: advice } = level;
   logEl.replaceChildren();
   addLogBlock(name, `${isTutorial ? "Tutorial" : "Level"} ${levelIndex + 1}`, "#f2c14e");
   log(advice);
@@ -1165,12 +1298,7 @@ function createCard(title, fighter, ids) {
 function createPlayerCard() {
   const card = createCard(hero.name, hero, ["player"]);
   if (ownedUpgrades.length > 0) {
-    const icons = ownedUpgrades.map((id) => {
-      const el = createElement("span", "", UPGRADES[id].icon);
-      el.title = `${UPGRADES[id].name}: ${UPGRADES[id].text}`;
-      return el;
-    });
-    card.append(createElement("p", "detail", "Upgrades", createElement("span", "stats", ...icons)));
+    card.append(createElement("p", "detail", "Upgrades", createElement("span", "stats", ...ownedUpgradeIcons())));
   }
   return card;
 }
@@ -1371,9 +1499,13 @@ function renderControls() {
   const isOver = turn === "over";
 
   const mode = difficulty === "normal" ? "" : ` ${DIFFICULTIES[difficulty].name}`;
-  progressEl.textContent = isTutorial
-    ? `Tutorial ${levelIndex + 1}/${levels.length}`
-    : `Level ${levelIndex + 1}/${LEVELS.length}${mode} · Best ${records.bestLevel} · 🏆 ${records.runsWon}`;
+  if (isTutorial) {
+    progressEl.textContent = `Tutorial ${levelIndex + 1}/${levels.length}`;
+  } else if (isEndless) {
+    progressEl.textContent = `Endless ${levelIndex + 1}${mode} · Best ${records.bestEndless}`;
+  } else {
+    progressEl.textContent = `Level ${levelIndex + 1}/${LEVELS.length}${mode} · Best ${records.bestLevel} · 🏆 ${records.runsWon}`;
+  }
   statusEl.textContent = statusText();
   for (const button of attacksEl.children) {
     const id = button.dataset.attack;
@@ -1395,7 +1527,7 @@ function renderControls() {
 
 function statusText() {
   if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
-  if (isTutorial && outcome === "won") return "🎓 Tutorial complete! You are ready for a real run.";
+  if (isTutorial && outcome === "won") return "🎓 Tutorial complete!";
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
   if (outcome === "won") return "🏆 You beat every level!";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
@@ -1428,10 +1560,10 @@ function renderSummary() {
   if (summaryEl.hidden) return;
 
   const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
-  const upgrades = ownedUpgrades.map((id) => UPGRADES[id].icon);
+  const upgrades = ownedUpgradeIcons().map((el) => el.textContent);
   const rows = {
     Difficulty: DIFFICULTIES[difficulty].name,
-    "Level reached": `${levelIndex + 1}/${LEVELS.length}, ${LEVELS[levelIndex].name}`,
+    "Level reached": `${levelIndex + 1}${isEndless ? " (endless)" : `/${LEVELS.length}`}, ${level.name}`,
     "Defeated by": defeatedBy,
     "Health left": outcome === "won" ? `${health.player}/${hero.maxHealth}` : null,
     Turns: turns,
@@ -1448,7 +1580,10 @@ function renderSummary() {
 
 function renderUpgrades() {
   const buttons = upgradeChoices.map((id) => {
-    const { icon, name, text } = UPGRADES[id];
+    const { icon, levels: texts } = UPGRADES[id];
+    const next = upgradeLevel(id) + 1;
+    const name = UPGRADES[id].name + (texts && next > 1 ? ` ${next}` : "");
+    const text = upgradeText(id, next);
     const iconEl = createElement("span", "icon", icon);
     const button = createElement("button", "", iconEl, createElement("span", "", name), createElement("small", "", text));
     button.addEventListener("click", () => chooseUpgrade(id));
@@ -1503,14 +1638,18 @@ continueEl.addEventListener("click", () => {
   if (turn !== "over") introduceEnemies(); // in case the page was closed before reading it
 });
 document.getElementById("close-popup").addEventListener("click", () => popupEl.close());
-popupEl.addEventListener("close", () => writeSaved(MET_KEY, [...metEnemyTypes(), ...newEnemyTypes()]));
+popupEl.addEventListener("close", () => {
+  if (isTutorial && outcome === "won") showHome();
+  else writeSaved(MET_KEY, [...metEnemyTypes(), ...newEnemyTypes()]);
+});
 
 for (const [id, { name }] of Object.entries(DIFFICULTIES)) difficultyEl.append(new Option(name, id));
 difficultyEl.addEventListener("change", renderDifficultyText);
 document.getElementById("new-run").addEventListener("submit", (event) => {
   event.preventDefault();
   changeSettings({ difficulty: difficultyEl.value });
-  startRun();
+  if (event.submitter?.id === "start-endless") startEndless();
+  else startRun();
 });
 
 // The settings are on both the start page and the menu.

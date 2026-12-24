@@ -48,7 +48,7 @@ const ENEMY_TYPES = {
   },
   goblin: {
     name: "Goblin",
-    about: "Very fast, but one Quick Strike defeats it. Don't let several of them surround you.",
+    about: "Very fast, but one Quick Strike is usually enough. Don't let several of them surround you.",
     sprite: "👺",
     color: "#ff9ec4",
     maxHealth: 9,
@@ -181,11 +181,34 @@ const TUTORIAL_LEVELS = [
   },
 ];
 
+// Endless mode makes its own levels. Each has a budget to spend on enemies, which
+// grows, and from then on so do the enemies' health and attack.
+const ENDLESS = {
+  firstBudget: 4,
+  budgetPerLevel: 0.6,
+  maxBudget: 30,
+  maxEnemies: 10,
+  enemies: {
+    ogre: { cost: 5, max: 2 },
+    archer: { cost: 3, max: 4 },
+    goblin: { cost: 2, max: 6 },
+    healer: { cost: 3, max: 1 },
+  },
+  // Its fire already makes long fights hard, so it grows more slowly.
+  boss: { type: "dragon", cost: 8, every: 6, growthShare: 0.4 },
+  steadyLevels: 3, // before enemies start to grow
+  healthGrowth: 0.08, // per level, as a share of their usual health
+  attackGrowth: 0.05,
+  // Enemies are left out of a level if they would do more damage than this many
+  // times the hero's full health, when fought head-on.
+  maxToll: 4,
+};
+
 // Rocks block both movement and attacks. They are placed at random each level.
 const ROCK_COUNT = 8;
 
-// `healing` is how much health the hero gets back after each level, and enemies
-// do `enemyDamage` times their usual damage.
+// `healing` is the percentage of its health the hero gets back after each level,
+// and enemies do `enemyDamage` times their usual damage.
 const DIFFICULTIES = {
   easy: { name: "Easy", text: "Weaker enemies, more healing", healing: 40, enemyDamage: 0.85 },
   normal: { name: "Normal", text: "The intended challenge", healing: 30, enemyDamage: 1 },
@@ -194,9 +217,12 @@ const DIFFICULTIES = {
 
 const UPGRADE_CHOICES = 3;
 
-// After each level the player picks one of a few random upgrades. `apply`
-// changes the hero for the rest of the run. `special` ones change how you play;
-// at least one is always offered while there are any left.
+// After each level the player picks one of a few random upgrades. `special` ones
+// change how you play; at least one is offered while there are any left.
+//
+// Those with a list of `levels` can be picked once per level, and the others any
+// number of times. `apply` changes the hero for the rest of the run, and is
+// called once for each level owned, from 1 up.
 const UPGRADES = {
   blade: {
     icon: "⚔️",
@@ -204,62 +230,74 @@ const UPGRADES = {
     text: "+3 attack",
     apply: (hero) => (hero.attack += 3),
   },
+  vitality: {
+    icon: "❤️",
+    name: "Vitality",
+    text: "+15 health",
+    apply: (hero) => (hero.maxHealth += 15),
+  },
   boots: {
     icon: "👟",
     name: "Swift Boots",
-    text: "+1 move range",
+    levels: ["+1 move range", "+1 move range", "+1 move range"],
     apply: (hero) => (hero.moveRange += 1),
   },
   longShot: {
     icon: "🏹",
     name: "Long Shot",
-    text: "Quick Strike: +1 range",
+    levels: ["Quick Strike: +1 range", "Quick Strike: +1 range", "Quick Strike: +1 range"],
     apply: (hero) => (hero.attacks.quick.range += 1),
   },
   steady: {
     icon: "🎯",
     name: "Steady Hands",
-    text: "Heavy Blow: +15% accuracy",
-    isAvailable: (hero) => hero.attacks.heavy.hitChance < 0.85,
-    apply: (hero) => (hero.attacks.heavy.hitChance += 0.15),
+    levels: ["Heavy Blow: 90% accuracy", "Heavy Blow never misses"],
+    apply: (hero, level) => (hero.attacks.heavy.hitChance = [0.9, 1][level - 1]),
   },
   vampire: {
     icon: "🧛",
     name: "Vampire",
-    text: "Heal 5 when you kill an adjacent enemy",
+    levels: [
+      "Heal 5 when you kill an adjacent enemy",
+      "Heal 10 when you kill an adjacent enemy",
+      "Heal 15 when you kill an adjacent enemy",
+    ],
     special: true,
-    isAvailable: (hero) => hero.healOnKill === 0,
-    apply: (hero) => (hero.healOnKill = 5),
+    apply: (hero, level) => (hero.healOnKill = 5 * level),
   },
   knockback: {
     icon: "💨",
     name: "Knockback",
-    text: "Heavy Blow pushes 3 tiles; 12 damage if they hit something",
+    levels: [
+      "Heavy Blow pushes 3 tiles; hitting something does your ⚔️ in damage",
+      "Pushes 4 tiles; hitting something does 1.5 times your ⚔️",
+      "Pushes 5 tiles; hitting something does twice your ⚔️",
+    ],
     special: true,
-    isAvailable: (hero) => !hero.attacks.heavy.push,
-    apply: (hero) => (hero.attacks.heavy.push = { tiles: 3, slamDamage: 12 }),
+    apply: (hero, level) => (hero.attacks.heavy.push = { tiles: 2 + level, slamMultiplier: 0.5 + level / 2 }),
   },
   cleave: {
     icon: "🌀",
     name: "Cleave",
-    text: "Heavy Blow strikes every enemy in range",
+    levels: ["Heavy Blow strikes every enemy in range", "Heavy Blow: range 2"],
     special: true,
-    isAvailable: (hero) => !hero.attacks.heavy.hitsAll,
-    apply: (hero) => (hero.attacks.heavy.hitsAll = true),
+    apply: (hero, level) => {
+      hero.attacks.heavy.hitsAll = true;
+      hero.attacks.heavy.range = level;
+    },
   },
   leap: {
     icon: "🦘",
     name: "Leap",
-    text: "New attack: jump next to an enemy and strike",
+    levels: ["New attack: jump next to an enemy and strike", "Leap: range 6", "Leap: ready every second turn"],
     special: true,
-    isAvailable: (hero) => !hero.attacks.leap,
-    apply: (hero) => {
+    apply: (hero, level) => {
       hero.attacks.leap = {
         name: "Leap",
         multiplier: 1.5,
         hitChance: 1,
-        range: 4,
-        cooldown: 3, // usable every third turn
+        range: level >= 2 ? 6 : 4,
+        cooldown: level >= 3 ? 2 : 3, // 3 means usable every third turn
         isLeap: true, // jumps over rocks and lands next to the target
         color: "#c9a6ff",
         size: 18,

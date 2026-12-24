@@ -139,6 +139,8 @@
 
     .stats { display: flex; gap: 14px; }
     .stat { white-space: nowrap; }
+    #player-card .detail { gap: 14px; }
+    #player-card .detail .stats { flex-wrap: wrap; justify-content: flex-end; gap: 0 10px; }
     .fighter .detail {
       display: flex;
       justify-content: space-between;
@@ -265,11 +267,11 @@
       .layout > * > * { grid-column: 1 / -1; order: 4; }
 
       #player-card { order: 0; }
-      #player-card .fighter { display: flex; align-items: center; gap: 12px; padding: 4px 10px; }
+      #player-card .fighter { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 10px; }
       #player-card header { display: none; }
-      #player-card .unit { flex: 1; margin: 0; }
+      #player-card .unit { flex: 1 0 200px; margin: 0; }
       #player-card .detail { margin: 0; padding: 0; border: 0; font-size: 0; }
-      #player-card .detail .stats { gap: 5px; font-size: 0.85rem; }
+      #player-card .detail .stats { gap: 0 5px; font-size: 0.72rem; }
       .board-wrap { order: 1; }
 
       /* The message and the button to end the turn or restart share a row. */
@@ -300,15 +302,15 @@
     <section id="home">
       <div class="logo" aria-hidden="true">🧙</div>
       <h1>Watch Your Step, Wizard</h1>
-      <p>Six levels, one wizard, and a dragon at the end.</p>
       <button id="continue">Continue run<small id="continue-details"></small></button>
       <button id="start-tutorial">Play tutorial<small>Two short practice fights</small></button>
       <form id="new-run">
         <label for="difficulty">Difficulty</label>
         <select id="difficulty" aria-describedby="difficulty-text"></select>
         <p id="difficulty-text"></p>
-        <button id="start">Start new run</button>
-        <p id="replace-note">This replaces the run you have in progress.</p>
+        <button id="start">Start new run<small>Six levels, with a dragon at the end</small></button>
+        <button id="start-endless">Endless mode<small>Random levels that keep getting harder</small></button>
+        <p id="replace-note">Either one replaces the run you have in progress.</p>
       </form>
       <div class="settings">
         <label><input type="checkbox" data-setting="sound"> Sound effects</label>

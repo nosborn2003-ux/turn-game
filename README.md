@@ -36,15 +36,23 @@ The first time you meet each kind of enemy, a pop-up explains what it does.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
 - **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. If you are defeated, you start again from level 1.
+Your health carries over between levels. After each one you heal and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times. If you are defeated, you start again from level 1.
 
 A run ends with a summary of how far you got, what defeated you, and your upgrades.
 
-Your progress is saved in the browser you play in: the current run, the highest level you have reached, the number of runs you have won (🏆), and your settings. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
+## Endless mode
+
+Random levels, one after another, until you are defeated. There are more enemies over time, and a dragon every sixth level. From level 4, enemies also gain 8% health and 5% attack per level (dragons grow more slowly). Any level that looks too hard for your upgrades has enemies removed until it is fair.
+
+The numbers are under `ENDLESS` in `config.js`.
+
+## Saving
+
+Your progress is saved in the browser you play in: the current run, the highest level you have reached in each mode, the number of runs you have won (🏆), and your settings. There is one run in progress at a time, whichever the mode. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
 
 ## Start page and settings
 
-Choose a difficulty on the start page and start a new run, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
+Choose a difficulty on the start page and start a new run or endless mode, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
 
 Both places have these settings:
 
@@ -53,9 +61,9 @@ Both places have these settings:
 
 | Difficulty | Enemy damage | Healing after each level |
 | --- | --- | --- |
-| Easy | 85% | 40 |
-| Normal | 100% | 30 |
-| Hard | 115% | 30 |
+| Easy | 85% | 40% |
+| Normal | 100% | 30% |
+| Hard | 115% | 30% |
 
 To play it like an app on a phone, open the online version and choose **Add to Home Screen** from the browser's menu.
 
