@@ -80,7 +80,6 @@ const HINTS = {
 const homeEl = document.getElementById("home");
 const gameEl = document.getElementById("game");
 const continueEl = document.getElementById("continue");
-const difficultyEl = document.getElementById("difficulty");
 const boardEl = document.getElementById("board");
 const effectsEl = document.getElementById("effects");
 const statusEl = document.getElementById("status");
@@ -100,10 +99,9 @@ const playerCardEl = document.getElementById("player-card");
 const logEl = document.getElementById("log");
 const statKeyEl = document.getElementById("stat-key-list");
 
-let settings = loadSettings(); // { sound, fastEnemies, difficulty }
+let settings = loadSettings(); // { sound, fastEnemies }
 
 // The run
-let difficulty; // a key of DIFFICULTIES
 let records = loadRecords(); // { bestLevel, dragonsDefeated }
 let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked, repeated for each level
@@ -153,10 +151,8 @@ function showHome() {
   document.getElementById("start-tutorial").classList.toggle("quiet", !isNewcomer);
   if (canContinue) {
     document.getElementById("continue-details").textContent =
-      `Level ${levelIndex + 1}, ${DIFFICULTIES[difficulty].name}, ${health.player}/${hero.maxHealth} health`;
+      `Level ${levelIndex + 1}, ${health.player}/${hero.maxHealth} health`;
   }
-  difficultyEl.value = settings.difficulty;
-  renderDifficultyText();
   document.getElementById("records").textContent = `Best level ${records.bestLevel} · Dragons defeated ${records.dragonsDefeated} 🐲`;
   showPage(homeEl);
 }
@@ -167,22 +163,16 @@ function showPage(pageEl) {
   scrollTo(0, 0);
 }
 
-function renderDifficultyText() {
-  document.getElementById("difficulty-text").textContent = DIFFICULTIES[difficultyEl.value].text;
-}
-
 // ---- Runs and levels ----
 
 function startRun() {
   isTutorial = false;
-  difficulty = settings.difficulty;
   startFirstLevel();
 }
 
 function startTutorial() {
   writeSaved(TUTORIAL_KEY, true);
   isTutorial = true;
-  difficulty = "normal";
   hint = null;
   shownHints = [];
   startFirstLevel();
@@ -245,7 +235,6 @@ function setUpFighters() {
   const counts = {};
   for (const enemy of enemies) {
     const { type, growth = { health: 1, attack: 1 } } = enemy;
-    const attackScale = DIFFICULTIES[difficulty].enemyDamage * growth.attack;
     counts[type] = (counts[type] ?? 0) + 1;
     const id = `${type}${counts[type]}`;
     const isNumbered = enemies.filter((other) => other.type === type).length > 1;
@@ -253,10 +242,10 @@ function setUpFighters() {
     if (isNumbered) stats.name += ` ${counts[type]}`;
     stats.maxHealth = Math.round(stats.maxHealth * growth.health);
     if (stats.heal) stats.heal.amount = Math.round(stats.heal.amount * growth.health);
-    stats.attack = Math.round(stats.attack * attackScale);
+    stats.attack = Math.round(stats.attack * growth.attack);
     if (stats.fire) {
-      stats.fire.damage = Math.round(stats.fire.damage * attackScale);
-      stats.fire.scorchDamage = Math.round(stats.fire.scorchDamage * attackScale);
+      stats.fire.damage = Math.round(stats.fire.damage * growth.attack);
+      stats.fire.scorchDamage = Math.round(stats.fire.scorchDamage * growth.attack);
     }
     fighters[id] = stats;
     health[id] = stats.maxHealth;
@@ -335,7 +324,7 @@ function checkLevelOver() {
     outcome = "won";
   } else {
     outcome = "cleared";
-    const healing = isChapterEnd(levelIndex) ? 100 : DIFFICULTIES[difficulty].healing;
+    const healing = isChapterEnd(levelIndex) ? 100 : HEALING;
     healFighter("player", Math.round((hero.maxHealth * healing) / 100));
     if (isChapterEnd(levelIndex)) saveRecords({ dragonsDefeated: records.dragonsDefeated + 1 });
     upgradeChoices = pickUpgradeChoices();
@@ -457,7 +446,7 @@ function estimateToll(enemies) {
       const damage = average(ENEMY_TYPES[type], Object.values(attacks)) + (blast?.scorchDamage ?? 0);
       return {
         turnsToDefeat: Math.ceil((maxHealth * growth.health) / heroDamage),
-        damage: damage * DIFFICULTIES[difficulty].enemyDamage * growth.attack,
+        damage: damage * growth.attack,
       };
     })
     .sort((a, b) => a.turnsToDefeat - b.turnsToDefeat)
@@ -511,9 +500,8 @@ function saveRecords(changes) {
 }
 
 function loadSettings() {
-  const loaded = { sound: false, fastEnemies: false, difficulty: "normal", ...readSaved(SETTINGS_KEY) };
-  if (!DIFFICULTIES[loaded.difficulty]) loaded.difficulty = "normal";
-  return loaded;
+  const { sound = false, fastEnemies = false } = readSaved(SETTINGS_KEY) ?? {};
+  return { sound, fastEnemies };
 }
 
 function changeSettings(changes) {
@@ -527,7 +515,6 @@ function saveRun() {
   if (isTutorial) return;
   writeSaved(RUN_KEY, {
     version: RUN_VERSION,
-    difficulty,
     ownedUpgrades,
     levelIndex,
     level,
@@ -556,7 +543,7 @@ function resumeRun() {
   const saved = readSaved(RUN_KEY);
   if (saved?.version !== RUN_VERSION) return false;
   try {
-    ({ difficulty, ownedUpgrades, levelIndex, level } = saved);
+    ({ ownedUpgrades, levelIndex, level } = saved);
     buildHero();
     setUpFighters();
     // Its enemies may have been changed since.
@@ -610,7 +597,7 @@ function showHint(id) {
 }
 
 function showTutorialDone() {
-  const text = "You know everything you need. Choose a difficulty, start a real run, and see how far you can get!";
+  const text = "You know everything you need. Start a real run, and see how far you can get!";
   showPopup("🎓 Tutorial complete!", [createElement("p", "", text)], "Back to start page");
 }
 
@@ -1510,11 +1497,10 @@ function renderControls() {
   const attacks = canPlayerAct() ? playerAttacksOn(targetId) : [];
   const isOver = turn === "over";
 
-  const mode = difficulty === "normal" ? "" : ` ${DIFFICULTIES[difficulty].name}`;
   if (isTutorial) {
     progressEl.textContent = `Tutorial ${levelIndex + 1}/${TUTORIAL_LEVELS.length}`;
   } else {
-    progressEl.textContent = `Level ${levelIndex + 1}${mode} · Best ${records.bestLevel} · 🐲 ${records.dragonsDefeated}`;
+    progressEl.textContent = `Level ${levelIndex + 1} · Best ${records.bestLevel} · 🐲 ${records.dragonsDefeated}`;
   }
   statusEl.textContent = statusText();
   for (const button of attacksEl.children) {
@@ -1528,7 +1514,7 @@ function renderControls() {
   restartEl.hidden = !isOver || outcome === "cleared";
   leaveEl.hidden = restartEl.hidden;
   document.getElementById("quit-note").hidden = isTutorial || !restartEl.hidden;
-  // Finishing the tutorial leads back to the start page, to choose a difficulty.
+  // Finishing the tutorial leads back to the start page.
   const isTutorialWon = isTutorial && outcome === "won";
   if (isTutorialWon) restartEl.hidden = true;
   leaveEl.classList.toggle("quiet", !isTutorialWon);
@@ -1575,7 +1561,6 @@ function createSummaryRows() {
   const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
   const upgrades = ownedUpgradeIcons().map((el) => el.textContent);
   const rows = {
-    Difficulty: DIFFICULTIES[difficulty].name,
     "Level reached": `${levelIndex + 1} (${level.name})`,
     "Defeated by": defeatedBy,
     "Dragons defeated": Math.floor((outcome === "cleared" ? levelIndex + 1 : levelIndex) / RUN.chapterLength),
@@ -1654,13 +1639,7 @@ popupEl.addEventListener("close", () => {
   else writeSaved(MET_KEY, [...metEnemyTypes(), ...newEnemyTypes()]);
 });
 
-for (const [id, { name }] of Object.entries(DIFFICULTIES)) difficultyEl.append(new Option(name, id));
-difficultyEl.addEventListener("change", renderDifficultyText);
-document.getElementById("new-run").addEventListener("submit", (event) => {
-  event.preventDefault();
-  changeSettings({ difficulty: difficultyEl.value });
-  startRun();
-});
+document.getElementById("start").addEventListener("click", startRun);
 
 // The settings are on both the start page and the menu.
 const settingEls = document.querySelectorAll("[data-setting]");

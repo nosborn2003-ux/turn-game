@@ -33,7 +33,7 @@ The first time you meet each kind of enemy, a pop-up explains what it does.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
 - **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times. If you are defeated, you start again from level 1.
+Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times. If you are defeated, you start again from level 1.
 
 A run ends with a summary of how far you got, what defeated you, and your upgrades.
 
@@ -43,24 +43,18 @@ Your progress is saved in the browser you play in: the current run, the highest 
 
 ## Start page and settings
 
-Choose a difficulty on the start page and start a new run, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
+Start a new run from the start page, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
 
 Both places have these settings:
 
 - **Sound effects:** off by default.
 - **Faster enemy turns:** shortens the pauses and animations while enemies act.
 
-| Difficulty | Enemy damage | Healing after each level |
-| --- | --- | --- |
-| Easy | 85% | 40% |
-| Normal | 100% | 30% |
-| Hard | 115% | 30% |
-
 To play it like an app on a phone, open the online version and choose **Add to Home Screen** from the browser's menu.
 
 ## Code
 
-- `config.js`: fighters, how levels are made, the tutorial's levels, upgrades and difficulties. Change these to rebalance the game or add your own.
+- `config.js`: fighters, how levels are made, the tutorial's levels, upgrades and healing. Change these to rebalance the game or add your own.
 - `game.js`: the rules, enemy behaviour and page.
 - `sound.js`: the sound effects, generated in code.
 - `manifest.webmanifest` and `icons/`: the name and icon used on a phone's home screen.

@@ -7,7 +7,7 @@
 # PLAYER  careful, mid, bold or reckless: how much it cares about being hit
 # PICKS   random (default), smart, or an upgrade's id to always take that first
 # TWEAK   JavaScript to run first, to try a change without editing config.js,
-#         such as "HERO.attack=14" or "settings.difficulty='hard'"
+#         such as "HERO.attack=14" or "RUN.healthGrowth=0.12"
 #
 # Give several jobs to run them at once, four at a time. Each stops within a
 # minute and says how many games it played.

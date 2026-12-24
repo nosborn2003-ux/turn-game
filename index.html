@@ -215,16 +215,7 @@
     #home h1 { font-size: 1.8rem; }
     #home p { margin: 0; font-size: 0.9rem; color: #b6c0ce; }
     #home .logo { font-size: 4rem; line-height: 1; }
-    #new-run { display: grid; gap: 8px; padding: 14px; text-align: left; background: #2a3342; border-radius: 10px; }
-    #new-run label { font-weight: 600; }
-    #new-run select {
-      padding: 10px;
-      font: inherit;
-      color: #eef1f5;
-      background: #1d2430;
-      border: 1px solid #4a5870;
-      border-radius: 8px;
-    }
+    #home #replace-note { margin-top: -6px; }
     #home .settings { padding: 6px 14px; background: #2a3342; border-radius: 10px; }
     .panel {
       max-width: min(400px, 94vw);
@@ -306,14 +297,9 @@
       <div class="logo" aria-hidden="true">🧙</div>
       <h1>Watch Your Step, Wizard</h1>
       <button id="continue">Continue run<small id="continue-details"></small></button>
+      <button id="start">Start new run<small>How many dragons can you defeat?</small></button>
+      <p id="replace-note">This replaces the run you have in progress.</p>
       <button id="start-tutorial">Play tutorial<small>Two short practice fights</small></button>
-      <form id="new-run">
-        <label for="difficulty">Difficulty</label>
-        <select id="difficulty" aria-describedby="difficulty-text"></select>
-        <p id="difficulty-text"></p>
-        <button id="start">Start new run<small>How many dragons can you defeat?</small></button>
-        <p id="replace-note">This replaces the run you have in progress.</p>
-      </form>
       <div class="settings">
         <label><input type="checkbox" data-setting="sound"> Sound effects</label>
         <label><input type="checkbox" data-setting="fastEnemies"> Faster enemy turns</label>

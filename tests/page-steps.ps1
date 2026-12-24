@@ -1,6 +1,6 @@
 # The usual page check: the main path through the game, on a computer and a phone.
 function Get-ById($id) { "document.getElementById('$id')" }
-$state = 'JSON.stringify([difficulty, level, position, rocks, health, round])'
+$state = 'JSON.stringify([level, position, rocks, health, round])'
 
 Assert-Js 'opens on the start page' '!homeEl.hidden && gameEl.hidden && continueEl.hidden'
 Save-Shot 'start'

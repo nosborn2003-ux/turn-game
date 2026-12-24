@@ -155,13 +155,9 @@ const RUN = {
 // Rocks block both movement and attacks. They are placed at random each level.
 const ROCK_COUNT = 8;
 
-// `healing` is the percentage of its health the hero gets back after each level,
-// and enemies do `enemyDamage` times their usual damage.
-const DIFFICULTIES = {
-  easy: { name: "Easy", text: "Weaker enemies, more healing", healing: 40, enemyDamage: 0.85 },
-  normal: { name: "Normal", text: "The intended challenge", healing: 30, enemyDamage: 1 },
-  hard: { name: "Hard", text: "Enemies hit harder", healing: 30, enemyDamage: 1.15 },
-};
+// The percentage of its health the hero gets back after each level. Defeating a
+// dragon restores all of it.
+const HEALING = 30;
 
 const UPGRADE_CHOICES = 3;
 

@@ -4,7 +4,7 @@ A turn-based tactics game for the browser: one hero on a 10 x 10 grid, and one e
 
 ## Files
 
-- `config.js`: every number and most of the text: hero, enemies, how levels are made (`RUN`), the tutorial's levels, difficulties, upgrades. Balance changes belong here.
+- `config.js`: every number and most of the text: hero, enemies, how levels are made (`RUN`), the tutorial's levels, healing, upgrades. Balance changes belong here.
 - `game.js`: rules, enemy behaviour, saving, tutorial and page.
 - `sound.js`: sound effects, generated in code.
 - `index.html`: the page and all of its CSS.
@@ -33,7 +33,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/page.ps1   # real clic
 Run these after changing anything that affects difficulty: stats, attacks, enemy behaviour, upgrades, healing, or levels. A simulated player plays hundreds of games.
 
 ```bash
-bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 "run:careful:300:random:settings.difficulty='hard'"
+bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 run:careful:300:smart
 bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.12"   # try a change without editing files
 bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
 ```
@@ -53,7 +53,6 @@ Baselines from December 2026, as the share of games that beat each dragon:
 | mid | about 75% | 35% | 15 to 20% |
 | bold | about 50% | 17% | 7% |
 | careful, smart picks | about 90% | 70% | 45% |
-| careful, Hard | about 70% | 25% | 10% |
 
 Ordinary levels should be won 95 to 100% of the time in the first chapter, easing to between 80 and 95%. Dragons are the peaks. Look out for sudden walls, for a point where it becomes trivial, and for levels that can't be won even from full health (nearly none, see the end of the output).
 
@@ -64,7 +63,7 @@ The user made these choices. Keep to them unless asked.
 - **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
 - **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn.
 - **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
-- **Difficulty:** Normal is meant to be hard but doable, without feeling grindy.
+- **Difficulty:** hard but doable, without feeling grindy. There is one balance for everyone. Easy, Normal and Hard were removed, because an endless run already gets harder until it beats you.
 - **Tutorial:** a separate practice run that never touches the saved run or records. Each step is a pop-up, the player tries it, and that brings up the next one.
 - **New enemies:** each is explained in a pop-up the first time it appears in a real run, once per browser.
 - **Ogre:** one attack, not two.
