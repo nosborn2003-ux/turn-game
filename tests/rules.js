@@ -1,0 +1,218 @@
+// Tests of the rules. Runs inside a copy of the page; see run.sh.
+// `pending` holds every setTimeout callback, so time only passes when a test says so.
+const REAL = Math.random, out = [];
+const ok = (n, c) => out.push((c ? "PASS " : "FAIL ") + n);
+const FIX = [[2,2],[3,6],[3,7],[4,4],[5,5],[6,2],[6,3],[7,7]].map(([row, col]) => ({ row, col }));
+const key2 = (t) => t.row * 10 + t.col;
+const P = (row, col) => ({ row, col }), at = (r, c) => tileElement(P(r, c));
+const rnd = (v) => (Math.random = () => v);
+const walk = () => { while (movingIds.length) pending.shift()(); };
+const step = () => { pending.shift()(); walk(); };
+const btn = (id) => attacksEl.querySelector(`[data-attack=${id}]`);
+const clickAt = (r, c) => { at(r, c).click(); walk(); };
+const until = (f) => { let n = 0; while (!f() && n++ < 500) step(); };
+const mine = () => until(() => canPlayerAct() || turn === "over");
+// Custom fight: put({ogre:[r,c]}, [r,c], upgrades)
+function put(enemies, player, ups = [], keepRocks = true) {
+  pending = []; Math.random = REAL; isTutorial = isEndless = false; levels = LEVELS; ownedUpgrades = [...ups]; buildHero();
+  const saved = LEVELS[0];
+  LEVELS[0] = { name: "T", hint: "h", enemies: enemies.map(([type, r, c, extra]) => ({ type, start: P(r, c), ...extra })) };
+  startLevel(0); LEVELS[0] = saved;
+  if (keepRocks) rocks = FIX;
+  position.player = P(...player); targetId = null; startTurn("player");
+}
+const realIntro = introduceEnemies; introduceEnemies = () => {};
+try {
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; startRun();
+  // setup
+  ok("starts at level 1", levelIndex === 0 && turn === "player" && !attacksEl.hidden && upgradesEl.hidden && restartEl.hidden);
+  let bad = 0;
+  LEVELS.forEach((l, i) => { for (let k = 0; k < 150; k++) { hero = structuredClone(HERO); health = { player: 100 }; startLevel(i); pending = [];
+    if (rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || Object.values(position).some((p) => rocks.some((r) => distance(r, p) <= 1))) bad++; } });
+  ok("900 random maps valid across all levels", bad === 0);
+
+  // basics
+  put([["ogre", 9, 5]], [9, 0]); ok("quick only at 5", !btn("quick").disabled && btn("heavy").disabled);
+  rnd(0.1); btn("quick").click(); ok("locked while animating", isAnimating && btn("quick").disabled && endTurnEl.disabled);
+  btn("quick").click(); endTurnEl.click(); playerMove(P(8, 0)); ok("no double action", pending.length === 1 && position.player.row === 9);
+  step(); ok("9 damage, then ogre", health.ogre1 === 51 && turn === "ogre1");
+  put([["ogre", 9, 1]], [9, 0]); rnd(0.8); btn("heavy").click(); step(); ok("heavy misses", health.ogre1 === 60);
+  put([["archer", 4, 5]], [4, 3]); ok("rock blocks shot", btn("quick").disabled && btn("quick").textContent.includes("Rock in the way"));
+  put([["ogre", 9, 4], ["archer", 9, 0]], [9, 2]); clickAt(9, 0); ok("click selects target, no move", targetId === "archer1" && !hasMoved);
+  clickAt(8, 2); ok("move then attack", hasMoved && turn === "player" && position.player.row === 8); clickAt(7, 2); ok("one move per turn", position.player.row === 8);
+
+  // enemies
+  put([["ogre", 9, 1]], [9, 0]); rnd(0.1); endTurnEl.click(); mine(); ok("ogre hits 18", health.player === 82);
+  put([["ogre", 0, 0], ["healer", 0, 2]], [9, 9]); health.ogre1 = 30; endTurnEl.click(); mine(); ok("healer mends ogre 6", health.ogre1 === 36 && health.player === 100);
+  put([["ogre", 0, 0], ["healer", 9, 4]], [9, 0]); rnd(0.1); endTurnEl.click(); until(() => turn === "healer1"); mine(); ok("healer attacks if nobody is hurt", health.player < 100);
+  put([["goblin", 5, 0], ["goblin", 9, 6]], [9, 0]); rnd(0.1); endTurnEl.click(); mine(); ok("goblins close in and stab", health.player === 92 || health.player === 84);
+  ok("goblins numbered, share a card", fighters.goblin2.name === "Goblin 2" && enemyCardsEl.children.length === 1 && enemyCardsEl.querySelectorAll(".unit").length === 2);
+
+  // dragon
+  put([["dragon", 0, 9]], [9, 3]); endTurnEl.click(); mine();
+  ok("fire marked around hero, nothing burned yet", fire && fire.tiles.length === 9 && fire.tiles.every((t) => distance(t, P(9, 3)) <= 2 && !isRock(t)) && at(9, 2).textContent === "🔥" && health.player === 100 && scorched.length === 0);
+  endTurnEl.click(); mine(); ok("blast does 30 if you stay, not scorch as well", health.player === 70 && scorched.length === 9);
+  ok("spread is marked in advance, next to scorched ground", fire.tiles.length === 13 && fire.tiles.slice(9).every((t) => !includesTile(scorched, t) && scorched.some((s) => distance(s, t) === 1)));
+  put([["dragon", 0, 9]], [9, 3]); endTurnEl.click(); mine(); clickAt(9, 6); mine(); ok("dodging works, ground scorched", health.player === 100 && scorched.length === 9 && at(9, 2).classList.contains("scorched"));
+  fire = null; position.player = P(9, 3); hasMoved = true; endTurnEl.click(); mine(); ok("scorched ground does 10", health.player === 90);
+  put([["dragon", 9, 5, { maxHealth: 5 }], ["goblin", 0, 0]], [9, 3]); fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; scorched = [P(9, 2)]; clickAt(9, 5); rnd(0.1); btn("quick").click(); step(); ok("fire and scorching end with the dragon", fire === null && scorched.length === 0 && turn !== "over");
+  put([["dragon", 0, 9]], [9, 3]); health.player = 20; fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; endTurnEl.click(); until(() => turn === "over"); ok("fire can defeat you", outcome === "lost" && !pending.length);
+  put([["dragon", 0, 9]], [9, 3]); health.player = 10; scorched = [P(9, 3)]; endTurnEl.click(); until(() => turn === "over"); ok("scorched ground can defeat you", outcome === "lost" && !pending.length);
+  let trapped = 0; for (let k = 0; k < 400; k++) { put([["dragon", 0, 9]], [9, 4], [], false); const free = allTiles().filter((t) => !isRock(t) && distance(t, position.dragon1) > 2); position.player = free[Math.floor(REAL() * free.length)];
+    if (reachableTiles("player").every((t) => distance(t, position.player) <= 2)) trapped++; pending = []; }
+  ok(`first blast always escapable (${trapped}/400 trapped)`, trapped < 8);
+
+  // upgrades
+  put([["goblin", 9, 1], ["goblin", 0, 9]], [9, 0], ["vampire"]); health.player = 50; rnd(0.1); btn("quick").click(); step(); ok("vampire heals 5 on adjacent kill", health.player === 55 && health.goblin1 === 0);
+  put([["goblin", 9, 3], ["goblin", 0, 9]], [9, 0], ["vampire"]); health.player = 50; rnd(0.1); btn("quick").click(); step(); ok("no vampire heal from afar", health.player === 50 && health.goblin1 === 0);
+  put([["goblin", 9, 1], ["goblin", 0, 9]], [9, 0], ["vampire"]); health.player = 97; rnd(0.1); btn("quick").click(); step(); ok("healing capped at max", health.player === 100);
+  put([["goblin", 9, 3], ["goblin", 0, 9]], [9, 0], ["vampire", "leap"]); health.player = 50; rnd(0.1); btn("leap").click(); walk(); step(); ok("leap kill counts as adjacent", health.player === 55);
+  put([["ogre", 9, 3]], [9, 2], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("knockback 3 tiles, no slam", sameTile(position.ogre1, P(9, 6)) && health.ogre1 === 36);
+  put([["ogre", 8, 5]], [9, 5], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("slam into rock after 2 tiles", sameTile(position.ogre1, P(6, 5)) && health.ogre1 === 24);
+  put([["ogre", 6, 5]], [7, 5], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("slam when already against rock", sameTile(position.ogre1, P(6, 5)) && health.ogre1 === 24);
+  put([["ogre", 9, 8], ["archer", 9, 9]], [9, 7], ["knockback"]); rnd(0.1); clickAt(9, 8); btn("heavy").click(); step(); ok("slam into another fighter hurts only the pushed one", sameTile(position.ogre1, P(9, 8)) && health.ogre1 === 24 && health.archer1 === 18);
+  put([["ogre", 9, 1]], [9, 2], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("slam into edge", sameTile(position.ogre1, P(9, 0)) && health.ogre1 === 24);
+  put([["ogre", 9, 1]], [9, 2], ["knockback", "vampire"]); health.ogre1 = 30; health.player = 50; rnd(0.1); btn("heavy").click(); step(); ok("slam kill wins the level and feeds vampire", turn === "over" && outcome === "cleared" && health.player === 85 && !pending.length);
+  put([["ogre", 9, 1]], [9, 2], ["knockback"]); rnd(0.9); btn("heavy").click(); step(); ok("a miss does not push", sameTile(position.ogre1, P(9, 1)) && health.ogre1 === 60);
+  put([["ogre", 9, 1], ["ogre", 9, 3], ["archer", 0, 0]], [9, 2], ["cleave"]); rnd(0.1); btn("heavy").click(); step(); ok("cleave hits both neighbours only", health.ogre1 === 36 && health.ogre2 === 36 && health.archer1 === 18);
+  put([["ogre", 9, 1], ["ogre", 9, 3]], [9, 2], ["cleave", "knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("cleave + knockback", sameTile(position.ogre1, P(9, 0)) && sameTile(position.ogre2, P(9, 6)));
+  put([["ogre", 9, 6]], [9, 2], ["leap"]); ok("leap button", btn("leap") && !btn("leap").disabled); rnd(0.1); btn("leap").click(); walk(); ok("lands next to target", sameTile(position.player, P(9, 5))); step(); ok("leap 18 damage", health.ogre1 === 42);
+  mine(); ok("leap cooling down", btn("leap").textContent.includes("Ready in 2 turns") && btn("leap").disabled); endTurnEl.click(); mine(); ok("ready in 1", cooldowns.leap === 1); endTurnEl.click(); mine(); ok("leap ready third turn", !btn("leap").disabled);
+  put([["ogre", 9, 3]], [9, 2], ["leap"]); rnd(0.1); btn("leap").click(); walk(); step(); ok("leap when adjacent stays put", sameTile(position.player, P(9, 2)) && health.ogre1 === 42);
+  put([["archer", 4, 5]], [4, 3], ["leap"]); ok("leap goes over rocks", !btn("leap").disabled && btn("quick").disabled);
+  put([["archer", 9, 9], ["ogre", 8, 9], ["ogre", 9, 8]], [9, 5], ["leap"]); clickAt(9, 9); ok("no room to land", targetId === "archer1" ? btn("leap").textContent.includes("No room") : false);
+  put([["ogre", 9, 9]], [9, 0], ["blade", "boots", "longShot", "steady"]); ok("stat upgrades", btn("quick").textContent.includes("⚔️ 11🎯 100%🏹 6") && btn("heavy").textContent.includes("⚔️ 30🎯 90%") && hero.moveRange === 4 && upgradeText("steady", 2).includes("never misses"));
+  ok("base hero unchanged by upgrades", HERO.attack === 12 && HERO.moveRange === 3 && !HERO.attacks.leap && !HERO.attacks.heavy.push && HERO.attacks.heavy.hitChance === 0.75);
+
+  // whole run, by clearing levels
+  localStorage.clear(); records = loadRecords(); pending = []; Math.random = REAL; startRun();
+  const clear = () => { const ids = enemyIds(); ids.slice(1).forEach((i) => (health[i] = 0)); health[ids[0]] = 1; position[ids[0]] = P(9, 6); rocks = []; updateTarget(); render(); btn("quick").click(); step(); };
+  health.player = 40; clear(); ok("level cleared, healed 30, 3 choices", outcome === "cleared" && health.player === 70 && upgradesEl.children.length === 3 && !upgradesEl.hidden && attacksEl.hidden && restartEl.hidden && !pending.length);
+  let special = 0; for (let k = 0; k < 200; k++) { const c = pickUpgradeChoices(); if (c.length === 3 && new Set(c).size === 3 && c.some((i) => UPGRADES[i].special)) special++; } ok("choices distinct, always one special", special === 200);
+  upgradesEl.children[0].click(); ok("next level keeps health and upgrade", levelIndex === 1 && health.player === 70 && ownedUpgrades.length === 1 && playerCardEl.textContent.includes("Upgrades") && records.bestLevel === 2 && enemyIds().join() === "archer1,archer2,archer3");
+  while (levelIndex < 5) { clear(); upgradesEl.children[0].click(); }
+  ok("reaches the dragon", fighters.dragon1 && progressEl.textContent === "Level 6/6 · Best 6 · 🏆 0"); clear();
+  ok("run won", outcome === "won" && !summaryEl.hidden && summaryEl.textContent.includes("Health left") && !summaryEl.textContent.includes("Defeated by") && statusEl.textContent.includes("beat every level") && restartEl.textContent === "Start a new run" && !restartEl.hidden && upgradesEl.hidden && records.runsWon === 1);
+  ok("records saved", JSON.stringify(loadRecords()) === '{"bestLevel":6,"runsWon":1,"bestEndless":0}');
+  restartEl.click(); ok("new run resets", levelIndex === 0 && health.player === 100 && ownedUpgrades.length === 0 && hero.attack === 12 && !btn("leap"));
+  health.player = 0; checkLevelOver(); ok("loss offers retry", outcome === "lost" && restartEl.textContent === "Try again" && statusEl.textContent === "Defeated on level 1"); localStorage.clear();
+
+  // tutorial
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; Math.random = REAL;
+  const E$ = (i) => document.getElementById(i), look = (id) => { tileElement(position[id]).focus({ focusVisible: true }); renderPreviews(); };
+  showHome(); ok("newcomers are pointed to the tutorial", !E$("start-tutorial").classList.contains("quiet") && E$("start").classList.contains("quiet"));
+  settings.difficulty = "hard"; startRun(); ok("a run has no tutorial", tutorialEl.hidden && !statusEl.hidden); clickAt(9, 3); if (canPlayerAct()) endTurnEl.click(); mine();
+  const savedRun = localStorage.getItem(RUN_KEY), savedRecords = localStorage.getItem(PROGRESS_KEY), untouched = () => localStorage.getItem(RUN_KEY) === savedRun && localStorage.getItem(PROGRESS_KEY) === savedRecords;
+  showHome(); E$("start-tutorial").click();
+  ok("tutorial starts its own fight", isTutorial && hint === "move" && !tutorialEl.hidden && statusEl.hidden && health.ogre1 === 33 && rocks.length === 5 && progressEl.textContent === "Tutorial 1/2" && fighters.ogre1.attack === 12);
+  const flush = () => { let n = 0; while (pending.length && n++ < 60) pending.shift()(); }, pop = (id) => { flush(); const good = popupEl.open && hint === id && E$("popup-title").textContent === HINTS[id].title && tutorialTextEl.textContent === HINTS[id].task && canPlayerAct() !== (id === "upgrade"); E$("close-popup").click(); return good; };
+  ok("pop-up 1 move", pop("move") && !popupEl.open); look("ogre1"); ok("looking early changes nothing", !isLooking); render(); flush(); ok("each pop-up shows once", !popupEl.open);
+  rnd(0.1); clickAt(7, 4); ok("pop-up 2 attack", pop("attack")); btn("quick").click(); mine(); ok("pop-up 3 look", pop("threat") && !hasLooked);
+  look("ogre1"); ok("time to look first", isLooking && !hasLooked && !popupEl.open); ok("pop-up 4 heavy blow", pop("heavy"));
+  btn("heavy").click(); until(() => turn === "over"); ok("pop-up 5 upgrade", pop("upgrade") && upgradesEl.children.length === 3 && upgradeChoices.join() === "boots,longShot,leap");
+  upgradesEl.children[2].click(); ok("pop-up 6 archer, with the upgrade", pop("archer") && levelIndex === 1 && !!btn("leap") && rocks.length === 5);
+  const orange = threatenedTiles("archer1"); const rk = rocks; rocks = []; const openOrange = threatenedTiles("archer1"); rocks = rk;
+  ok("rocks shield the start", !includesTile(orange, position.player) && includesTile(openOrange, position.player));
+  look("archer1"); ok("pop-up 7 end turn", pop("endTurn")); endTurnEl.click(); mine(); const hpT = health.player; flush(); ok("the archer could not shoot, next: " + hint, hpT === 100 && ["goblin", "wait"].includes(hint) && popupEl.open); E$("close-popup").click();
+  if (hint === "wait") { endTurnEl.click(); mine(); flush(); E$("close-popup").click(); } ok("goblin is in range by turn 3", hint === "goblin"); selectTarget("goblin1"); btn("quick").click(); mine(); ok("pop-up for the archer", pop("chase"));
+  health.archer1 = 0; checkLevelOver(); render(); ok("tutorial complete", outcome === "won" && tutorialEl.hidden && statusEl.textContent.includes("complete") && (flush(), popupEl.open) && E$("popup-title").textContent.includes("complete") && E$("close-popup").textContent === "Back to start page" && restartEl.hidden && !leaveEl.hidden && !leaveEl.classList.contains("quiet") && summaryEl.hidden && records.runsWon === 0);
+  ok("tutorial leaves the run and records alone", untouched()); popupEl.close(); popupEl.dispatchEvent(new Event("close")); ok("closing the last pop-up goes to the start page", !E$("home").hidden && !isTutorial && !continueEl.hidden); continueEl.click(); ok("the real run continues", !isTutorial && levels === LEVELS && difficulty === "hard" && tutorialEl.hidden && fighters.ogre1.maxHealth === 40 && leaveEl.hidden);
+  showHome(); startTutorial(); health.player = 0; checkLevelOver(); ok("losing the tutorial", statusEl.textContent.includes("practice") && !restartEl.hidden && untouched()); restartEl.click(); ok("try again restarts the tutorial", isTutorial && levelIndex === 0 && canPlayerAct());
+  endTurnEl.click(); E$("restart-run").click(); ok("menu restarts the tutorial", isTutorial && round === 1); E$("leave-tutorial").click(); ok("leave tutorial", !isTutorial && !E$("home").hidden && !continueEl.hidden);
+  clearSavedRun(); showHome(); ok("afterwards a new run stands out", !E$("start").classList.contains("quiet") && E$("start-tutorial").classList.contains("quiet")); settings = loadSettings(); records = loadRecords(); Math.random = REAL;
+
+  // summary
+  pending = []; Math.random = REAL; startRun(); rocks = []; position.player = P(9, 0); position.ogre1 = P(9, 1); updateTarget(); render(); rnd(0.1); btn("quick").click(); mine();
+  ok("no summary mid-run", summaryEl.hidden && runStats.damageDealt === 9 && runStats.damageTaken === 18 && runStats.turns === 2);
+  health.player = 5; endTurnEl.click(); until(() => turn === "over"); const sum = summaryEl.innerText || summaryEl.textContent;
+  ok("summary after a loss", !summaryEl.hidden && sum.includes("1/6, Lone Ogre") && sum.includes("Ogre's Club Smash") && sum.includes("9 dealt, 23 taken") && sum.includes("None") && !sum.includes("Health left") && !restartEl.hidden);
+  put([["dragon", 0, 9]], [9, 3]); health.player = 5; scorched = [P(9, 3)]; endTurnEl.click(); until(() => turn === "over"); ok("scorched ground named as cause", runStats.defeatedBy === "Scorched ground");
+  put([["dragon", 0, 9]], [9, 3]); health.player = 5; fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; endTurnEl.click(); until(() => turn === "over"); ok("fire named as cause", runStats.defeatedBy === "Dragon's Fire Blast");
+  Math.random = REAL; pending = []; startRun(); ok("new run resets stats", runStats.turns === 1 && runStats.damageTaken === 0 && runStats.kills === 0 && summaryEl.hidden);
+  ok("target card describes the target", targetCardEl.textContent.includes("Ogre") && targetCardEl.querySelectorAll(".detail").length === 1 && tileElement(position.ogre1).classList.contains("has-health"));
+  localStorage.clear();
+
+  // saving
+  const snap = () => JSON.stringify([difficulty, hero, ownedUpgrades, levelIndex, fighters, health, position, rocks, fire, scorched, cooldowns, round, turn, outcome, upgradeChoices, targetId, runStats]);
+  const forget = () => { hero = fighters = health = position = rocks = fire = scorched = cooldowns = round = turn = outcome = upgradeChoices = targetId = runStats = ownedUpgrades = levelIndex = undefined; pending = []; };
+  Math.random = REAL; settings.difficulty = "hard"; startRun(); ["leap", "blade", "steady"].forEach((u) => ownedUpgrades.push(u)); buildHero(); startLevel(5); pending = []; clickAt(9, 3); if (canPlayerAct()) endTurnEl.click(); mine();
+  let was = snap(); forget(); ok("resumes mid-fight exactly", resumeRun() && snap() === was && fire !== null && difficulty === "hard" && canPlayerAct() && !!btn("leap"));
+  const hp0 = health.player; endTurnEl.click(); mine(); ok("resumed fight plays on", turn === "player" || outcome === "lost");
+  settings.difficulty = "normal"; startRun(); rocks = []; health.ogre1 = 1; position.ogre1 = P(9, 6); updateTarget(); render(); rnd(0.1); btn("quick").click(); step();
+  was = snap(); forget(); ok("resumes at the upgrade choice", resumeRun() && snap() === was && outcome === "cleared" && upgradesEl.children.length === 3); Math.random = REAL; upgradesEl.children[0].click(); ok("and continues from it", levelIndex === 1 && turn === "player");
+  health.player = 0; checkLevelOver(); ok("a lost run is not resumed", !resumeRun());
+  startRun(); const good = readSaved(RUN_KEY); for (const [name, value] of [["older version", { ...good, version: 0 }], ["changed level", { ...good, health: { player: 5, wolf1: 3 } }], ["missing parts", { version: RUN_VERSION }], ["unknown upgrade", { ...good, ownedUpgrades: ["nope"] }]]) { writeSaved(RUN_KEY, value); ok(`bad save ignored: ${name}`, resumeRun() === false); }
+  localStorage.setItem(RUN_KEY, "{junk"); ok("bad save ignored: junk", resumeRun() === false);
+
+  // difficulty and settings
+  const atk = (d) => { settings.difficulty = d; pending = []; startRun(); const a = fighters.ogre1.attack; startLevel(5); return [a, fighters.dragon1.fire.damage, fighters.dragon1.fire.scorchDamage].join(); };
+  ok("difficulty scales damage " + [atk("easy"), atk("normal"), atk("hard")].join(" | "), atk("easy") === "10,26,9" && atk("normal") === "12,30,10" && atk("hard") === "14,35,12" && ENEMY_TYPES.dragon.fire.damage === 30 && ENEMY_TYPES.ogre.attack === 12);
+  difficultyEl.value = "easy"; document.getElementById("start").click(); ok("start page starts an easy run", difficulty === "easy" && levelIndex === 0 && loadSettings().difficulty === "easy" && progressEl.textContent.includes("Easy"));
+  health.player = 20; enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); ok("easy heals 40", health.player === 60);
+  settings.difficulty = "normal"; startRun(); settings.fastEnemies = true; const mineMs = paced(100); turn = "ogre1"; ok("only enemy turns are sped up", mineMs === 100 && Math.round(paced(100)) === 35); settings.fastEnemies = false; ok("normal pace", paced(100) === 100);
+  let played = []; const ps = playSound; playSound = (n) => played.push(n); put([["ogre", 9, 1]], [9, 0]); rnd(0.1); btn("quick").click(); step(); ok("silent by default", played.length === 0 && loadSettings().sound === false);
+  settings.sound = true; mine(); ok("sounds when on", played.join() === "hurt"); settings.sound = false; playSound = ps; for (const n of Object.keys(SOUNDS)) playSound(n); ok("every sound can be made", true);
+  localStorage.clear(); records = loadRecords(); settings = loadSettings();
+
+  // start page, restart and quit
+  const el = (i) => document.getElementById(i), drain = () => { let n = 0; while (pending.length && n++ < 500) pending.shift()(); };
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; Math.random = REAL; showHome();
+  ok("start page without a run", !el("home").hidden && el("game").hidden && continueEl.hidden && el("replace-note").hidden && difficultyEl.value === "normal" && difficultyEl.options.length === 3);
+  for (const d of ["easy", "normal", "hard"]) { showHome(); difficultyEl.value = d; difficultyEl.dispatchEvent(new Event("change")); const text = el("difficulty-text").textContent === DIFFICULTIES[d].text; el("start").click(); ok(`start page starts ${d}`, text && difficulty === d && loadSettings().difficulty === d && !el("game").hidden && el("home").hidden && levelIndex === 0 && canPlayerAct()); }
+  clickAt(9, 3); if (canPlayerAct()) endTurnEl.click(); mine(); was = snap(); el("quit-run").click();
+  ok("quit keeps the run", el("game").hidden && !continueEl.hidden && el("continue-details").textContent.includes("Level 1 of 6, Hard"));
+  difficultyEl.value = "easy"; continueEl.click(); ok("continue brings it back", snap() === was && !el("game").hidden && canPlayerAct()); el("restart-run").click(); ok("restart keeps the difficulty", difficulty === "hard" && round === 1 && levelIndex === 0 && runStats.turns === 1);
+  for (const [name, act] of [["restart", () => el("restart-run").click()], ["quit", () => el("quit-run").click()]]) for (let k = 0; k < 12; k++) {
+    settings.difficulty = "normal"; pending = []; startRun(); startLevel(k % 6); endTurnEl.click(); for (let i = 0; i < k && pending.length && turn !== "player"; i++) pending.shift()();
+    act(); const before = snap(); drain(); if (snap() !== before || !canPlayerAct() || movingIds.length) { ok(`${name} during an enemy turn, case ${k}`, false); } }
+  ok("restart and quit during enemy turns leave nothing behind", true);
+  startRun(); health.player = 0; checkLevelOver(); ok("after a loss both buttons show", !leaveEl.hidden && !restartEl.hidden && el("quit-note").hidden); leaveEl.click(); ok("nothing to continue after a loss", continueEl.hidden && !el("home").hidden);
+  const boxes = [...document.querySelectorAll("[data-setting=fastEnemies]")]; boxes[0].click(); ok("settings match in both places", boxes.length === 2 && boxes[1].checked && loadSettings().fastEnemies); boxes[1].click(); ok("and back", !boxes[0].checked && !settings.fastEnemies);
+  localStorage.clear(); records = loadRecords(); settings = loadSettings();
+
+  // enemy pop-ups
+  introduceEnemies = realIntro; const shut = () => { popupEl.close(); popupEl.dispatchEvent(new Event("close")); }, names = () => [...document.querySelectorAll("#popup-body dt")].map((d) => d.textContent).join();
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; Math.random = REAL;
+  startTutorial(); ok("no pop-ups in the tutorial", !popupEl.open); startRun(); ok("pop-up for the ogre", popupEl.open && names() === "👹Ogre" && document.getElementById("popup-body").textContent.includes(ENEMY_TYPES.ogre.about)); document.getElementById("close-popup").click(); shut();
+  const shown = []; for (let i = 0; i < 6; i++) { startLevel(i); shown.push(popupEl.open ? names() : "-"); if (popupEl.open) shut(); } ok(`one pop-up per new enemy: ${shown}`, shown.join() === "-,🧝Archer,-,👺Goblin,🧚Healer,🐲Dragon");
+  startRun(); ok("only once per browser", !popupEl.open && readSaved(MET_KEY).length === 5); writeSaved(MET_KEY, "junk"); startRun(); ok("bad list ignored", popupEl.open && names() === "👹Ogre"); popupEl.close();
+  localStorage.removeItem(MET_KEY); showHome(); continueEl.click(); ok("unread pop-up returns on continue", popupEl.open); shut(); ok("every enemy type is described", Object.values(ENEMY_TYPES).every((t) => t.about)); introduceEnemies = () => {};
+  localStorage.clear(); records = loadRecords(); settings = loadSettings();
+
+  // upgrade levels
+  const own = (...ids) => { ownedUpgrades = ids; buildHero(); return hero; };
+  ok("vampire levels", own("vampire").healOnKill === 5 && own("vampire", "vampire").healOnKill === 10 && own("vampire", "vampire", "vampire").healOnKill === 15);
+  ok("leap levels", own("leap").attacks.leap.range === 4 && own("leap", "leap").attacks.leap.range === 6 && own("leap", "leap").attacks.leap.cooldown === 3 && own("leap", "leap", "leap").attacks.leap.cooldown === 2);
+  ok("cleave, steady and vitality levels", own("cleave", "cleave").attacks.heavy.range === 2 && own("steady", "steady").attacks.heavy.hitChance === 1 && own("vitality", "vitality").maxHealth === 130);
+  ok("every upgrade level has a text", Object.keys(UPGRADES).every((id) => { for (let l = 1; l <= Math.min(maxUpgradeLevel(id), 5); l++) if (!upgradeText(id, l)) return false; return true; }));
+  put([["ogre", 9, 1]], [9, 2], ["knockback", "knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("level 2 slam", health.ogre1 === 18);
+  put([["ogre", 8, 1], ["ogre", 9, 3]], [9, 2], ["cleave", "cleave"]); rnd(0.1); btn("heavy").click(); step(); ok("level 2 cleave reaches 2 tiles", health.ogre1 === 36 && health.ogre2 === 36); Math.random = REAL;
+  const maxed = Object.keys(UPGRADES).flatMap((id) => Array(maxUpgradeLevel(id) === Infinity ? 0 : maxUpgradeLevel(id)).fill(id)); own(...maxed); ok("maxed upgrades are not offered", pickUpgradeChoices().sort().join() === "blade,vitality");
+  put([["ogre", 9, 1]], [9, 0], ["vampire"]); health.player = 50; outcome = "cleared"; upgradeChoices = ["vampire", "vitality", "blade"]; render(); ok("shows the next level", upgradesEl.children[0].textContent.includes("Vampire 2") && upgradesEl.children[0].textContent.includes("Heal 10"));
+  chooseUpgrade("vitality"); ok("vitality adds health at once", health.player === 65 && hero.maxHealth === 115 && document.getElementById("player-card").textContent.includes("🧛"));
+
+  // endless mode
+  localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; showHome(); difficultyEl.value = "hard"; document.getElementById("start-endless").click();
+  ok("start page starts endless mode", isEndless && difficulty === "hard" && canPlayerAct() && progressEl.textContent === "Endless 1 Hard · Best 1" && records.bestEndless === 1);
+  let oddLevels = [], kinds = new Set(), most = 0; settings.difficulty = "normal"; startEndless();
+  for (let k = 0; k < 600; k++) { const i = k % 60; own(...Array(Math.floor(i / 3)).fill("blade"), ...Array(Math.floor(i / 3)).fill("vitality")); health = { player: 50 }; pending = []; startLevel(i);
+    const foes = enemyIds(), types = level.enemies.map((e) => e.type); most = Math.max(most, foes.length); types.forEach((t) => kinds.add(t));
+    const isBad = foes.length < 1 || foes.length > 10 || new Set(Object.values(position).map(key2)).size !== foes.length + 1 || rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || types.every((t) => t === "healer") || types.includes("dragon") !== ((i + 1) % 6 === 0) || (foes.length > 1 && estimateToll(level.enemies) > ENDLESS.maxToll * hero.maxHealth) || Object.values(fighters).some((f) => ![f.maxHealth, f.attack].every(Number.isInteger));
+    if (isBad) oddLevels.push(i + 1 + ":" + level.name); }
+  ok(`600 endless levels are valid, up to ${most} enemies ${oddLevels.slice(0, 3)}`, oddLevels.length === 0 && kinds.size === 5 && most >= 7);
+  own(); startLevel(0); ok("no growth at first", enemyIds().every((id) => fighters[id].maxHealth === ENEMY_TYPES[id.replace(/\d/, "")].maxHealth));
+  own("leap", "leap", "vitality"); pending = []; startLevel(12); ok("later enemies are stronger", enemyIds().every((id) => fighters[id].maxHealth === Math.round(ENEMY_TYPES[id.replace(/\d/, "")].maxHealth * 1.8)));
+  was = snap(); const lvl = JSON.stringify(level); forget(); showHome(); ok("start page shows the endless run", document.getElementById("continue-details").textContent.startsWith("Endless level 13, Normal") && snap() === was && JSON.stringify(level) === lvl && isEndless);
+  continueEl.click(); enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); ok("endless goes on after level 6", outcome === "cleared" && upgradesEl.children.length === 3); upgradesEl.children[0].click(); ok("to the next level", levelIndex === 13 && canPlayerAct() && records.bestEndless === 60 && records.bestLevel === 1);
+  health.player = 0; checkLevelOver(); ok("endless summary", summaryEl.textContent.includes("14 (endless)") && summaryEl.textContent.includes("🦘×2") && !resumeRun()); isEndless = true; restartEl.click(); ok("try again stays endless", isEndless && levelIndex === 0);
+  startRun(); ok("a normal run is not endless", !isEndless && level === LEVELS[0]); writeSaved(PROGRESS_KEY, { bestLevel: 4, runsWon: 2 }); records = loadRecords(); ok("old records still load", records.bestLevel === 4 && records.runsWon === 2 && records.bestEndless === 0);
+  localStorage.clear(); records = loadRecords(); settings = loadSettings();
+
+  // previews never miss a real threat, for every enemy type
+  let missed = 0, checked = 0;
+  for (let k = 0; k < 40; k++) for (const type of Object.keys(ENEMY_TYPES)) { put([[type, 0, 9], ["ogre", 0, 5]], [9, 4], [], false); pending = [];
+    const free = shuffled(allTiles().filter((t) => !isRock(t))); position.player = free[0]; enemyIds().forEach((e, i) => (position[e] = free[i + 1]));
+    const e = `${type}1`, real = reachableTiles(e).some((t) => attacksReaching(e, t, position.player).length); if (real) { checked++; if (!includesTile(threatenedTiles(e), position.player)) missed++; } }
+  ok(`threat preview never misses (${checked} checked)`, missed === 0 && checked > 40);
+} catch (e) { ok("exception " + e.stack, false); }
+document.body.innerHTML = "<pre>RESULT\n" + out.join("\n") + "\nEND</pre>";

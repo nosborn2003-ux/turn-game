@@ -73,3 +73,4 @@ To play it like an app on a phone, open the online version and choose **Add to H
 - `game.js`: the rules, enemy behaviour and page.
 - `sound.js`: the sound effects, generated in code.
 - `manifest.webmanifest` and `icons/`: the name and icon used on a phone's home screen.
+- `tests/`: rules tests, simulated games for balancing, and a check of the real page. `CLAUDE.md` explains how to run them.

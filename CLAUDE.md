@@ -1,0 +1,88 @@
+# Watch Your Step, Wizard
+
+A turn-based tactics game for the browser: one hero on a 10 x 10 grid, a six-level run, and an endless mode. Plain HTML and JavaScript with no build step and no dependencies. GitHub Pages serves the repo's root on `main`, so whatever is pushed is live. `README.md` describes the rules for players.
+
+## Files
+
+- `config.js`: every number and most of the text: hero, enemies, levels, endless mode, difficulties, upgrades. Balance changes belong here.
+- `game.js`: rules, enemy behaviour, saving, tutorial and page.
+- `sound.js`: sound effects, generated in code.
+- `index.html`: the page and all of its CSS.
+- `tests/`: see below.
+
+The scripts are classic ones, loaded in the order `config.js`, `sound.js`, `game.js`, and share top-level names. Don't turn them into modules: the game must also work by opening `index.html` as a file.
+
+## Testing
+
+This machine is Windows, without node or python. The tests run the real page in headless Edge.
+
+```bash
+bash tests/run.sh rules        # the rules, about 10 seconds
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/page.ps1   # real clicks and touches, about 15 seconds
+```
+
+- After any change to `game.js` or `config.js`, run the rules tests. Add tests for new behaviour to `tests/rules.js`.
+- After a change to the page, its layout, saving, or what happens at startup, also run the page check and **look at the screenshots** (it prints where they are). For other screens, write a steps file like `tests/page-steps.ps1` and pass it with `-Steps`.
+- Check phones at 360 x 640: nothing wider than the screen, and the attack buttons visible without scrolling.
+- In the rules tests, timers go into a `pending` list and only run when a test calls them.
+- When a rules test fails after a balance change, check whether it only expected the old number before changing the game.
+
+## Balance simulations
+
+Run these after changing anything that affects difficulty: stats, attacks, enemy behaviour, upgrades, healing, or levels. A simulated player plays hundreds of games.
+
+```bash
+bash tests/run.sh run:careful:300 run:mid:300 endless:careful:300:smart endless:mid:300
+bash tests/run.sh "run:mid:300:random:HERO.attack=14"    # try a change without editing files
+bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
+```
+
+`tests/run.sh` explains the options. Up to four jobs run at once, and each stops within a minute.
+
+- Compare against the unchanged game in the same way, not from memory. With 300 games, differences under about 8 points can be chance.
+- The numbers compare versions of the game. They don't predict how often a person wins, so the user's own playtesting outranks them.
+- If a simulation shows something is too strong, say so and fix it. Vampire once shipped like that, and playtesting found the same problem.
+
+Baselines from December 2026, on Normal unless noted:
+
+| Six-level run | Runs won |
+| --- | --- |
+| careful | about 65 to 70% |
+| mid | about 50% |
+| bold | about 30% |
+| careful, Easy | about 95% |
+| careful, Hard | about 40% |
+
+| Endless mode | Half of games reach level |
+| --- | --- |
+| careful, smart picks | 17 to 19 |
+| mid, random picks | 13 to 14 |
+
+In endless mode, the share of levels won should ease from 100% to between 80 and 95%, without a sudden wall or a point where it becomes trivial. Lost levels should nearly always be winnable from full health (the last line of the output).
+
+## Design decisions
+
+The user made these choices. Keep to them unless asked.
+
+- **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn.
+- **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
+- **Difficulty:** Normal is meant to be hard but doable, without feeling grindy.
+- **Tutorial:** a separate practice run that never touches the saved run or records. Each step is a pop-up, the player tries it, and that brings up the next one.
+- **New enemies:** each is explained in a pop-up the first time it appears in a real run, once per browser.
+- **Ogre:** one attack, not two.
+- **Interface:** stats are emojis, explained under Help. Movement is blue, what you could attack is red, and what an enemy could attack is orange. Sound is off by default.
+
+## Things that are easy to break
+
+- **Delays:** use `later()` in game code, never `setTimeout`. It cancels what was due when a run is restarted or left. Without it, an old enemy turn carries on into the new run.
+- **Saved runs:** a run is saved at the start of each player turn and after each level. If a change makes old saves wrong, raise `RUN_VERSION`. When adding state that must survive a reload, add it to both `saveRun` and `resumeRun`.
+- **Startup order:** saved data is read while `game.js` loads, so the constants it uses must be defined above that. `readSaved` catches errors, so a mistake here silently loses data. Only a real reload shows it.
+- **Upgrades:** `buildHero` rebuilds the hero from `ownedUpgrades`, so all of an upgrade's effects belong in `apply`, which is called once per level owned.
+- **New enemy types:** give them an `about` text, and a cost in `ENDLESS.enemies` if they should appear in endless mode.
+- **Touch:** there is no hover. The first tap on a tile previews it and the second moves there.
+
+## Working here
+
+- The user edits files and makes the commits. Check `git status` and `git diff` before changing anything, and never overwrite their edits. Only commit or push when asked.
+- Update `README.md` when the rules or numbers it mentions change.
+- Everything in the repo is public.
