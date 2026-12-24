@@ -8,8 +8,8 @@ You go first, then each living enemy takes a turn. Defeat every enemy to clear t
 
 On your turn:
 
-1. Move once by clicking a blue tile (optional). Point at a blue tile to see in red what you could attack from there; every attack that is ready reaches the brighter red tiles. Point at an enemy, or its card, to see in orange where it could attack on its next turn.
-2. Attack. Your target has a red outline; click another enemy to switch. Attacking ends your turn.
+1. Move once by clicking a blue tile (optional). Point at a blue tile to see in red what you could attack from there; every attack that is ready reaches the brighter red tiles. Point at an enemy, or its card, to see in orange where it could attack on its next turn (a dragon's fire is marked 🔥 instead).
+2. Attack. Your target has a red outline; click another enemy to switch. Attacking ends your turn, and so does moving to a tile with nothing in reach.
 
 On a touch screen, tap a blue tile once to preview it and again to move there. Tap an enemy to target it and see where it could attack.
 
@@ -21,7 +21,7 @@ In the game, stats are shown as emojis; the **Help** button at the top explains 
 
 Every level is made at random, and a run goes on until you are defeated. The first levels bring in the enemies one at a time: ogres, then archers, goblins and healers. Groups get bigger as you go.
 
-Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and you choose from special upgrades. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
+Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and the upgrades you choose from are all ones that change how you play (Vampire, Knockback, Cleave and Leap), while you have levels of them left to get. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
 
 Any level that looks far too hard for your upgrades has enemies removed until it is fair. The numbers are under `RUN` in `config.js`.
 

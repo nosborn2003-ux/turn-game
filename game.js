@@ -345,7 +345,7 @@ function isChapterEnd(index) {
 
 function showChapterDone() {
   const chapter = (levelIndex + 1) / RUN.chapterLength;
-  const text = "You defeated the dragon! You are back to full health, and can choose a special upgrade. The next chapter will be harder.";
+  const text = "You defeated the dragon! You are back to full health, and can choose an upgrade. The next chapter will be harder.";
   const summary = createElement("dl", "summary", ...createSummaryRows());
   showPopup(`🐲 Chapter ${chapter} complete!`, [createElement("p", "", text), summary], "Continue");
 }
@@ -597,7 +597,7 @@ function showHint(id) {
 }
 
 function showTutorialDone() {
-  const text = "You know everything you need. Start a real run, and see how far you can get!";
+  const text = "You know the basics, and new enemies are explained when you meet them. Start a real run, and see how far you can get!";
   showPopup("🎓 Tutorial complete!", [createElement("p", "", text)], "Back to start page");
 }
 
@@ -1525,7 +1525,7 @@ function statusText() {
   if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
   if (isTutorial && outcome === "won") return "🎓 Tutorial complete!";
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
-  if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose a special upgrade";
+  if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose an upgrade";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
   if (turn !== "player") return `${fighters[turn].name}'s turn...`;
   if (tappedTile && !livingFighterAt(tappedTile)) return "Tap again to move here";

@@ -48,7 +48,7 @@ const ENEMY_TYPES = {
   },
   goblin: {
     name: "Goblin",
-    about: "Very fast, but one Quick Strike is usually enough. Don't let several of them surround you.",
+    about: "Very fast, but it has little health. Don't let several of them surround you.",
     sprite: "👺",
     color: "#ff9ec4",
     maxHealth: 9,
@@ -60,7 +60,7 @@ const ENEMY_TYPES = {
   },
   healer: {
     name: "Healer",
-    about: "Heals hurt allies instead of attacking. Defeat it first, or it will undo your work.",
+    about: "Heals hurt allies, and attacks when there are none in reach. Defeat it first, or it will undo your work.",
     sprite: "🧚",
     color: "#7ff0d0",
     maxHealth: 24,
@@ -233,12 +233,12 @@ const UPGRADES = {
   leap: {
     icon: "🦘",
     name: "Leap",
-    levels: ["New attack: jump next to an enemy and strike", "Leap: range 6", "Leap: ready every second turn"],
+    levels: ["New attack: jump next to an enemy and strike", "Leap: range 6", "Leap: more damage, and ready every second turn"],
     special: true,
     apply: (hero, level) => {
       hero.attacks.leap = {
         name: "Leap",
-        multiplier: 1.5,
+        multiplier: level >= 3 ? 2.5 : 2,
         hitChance: 1,
         range: level >= 2 ? 6 : 4,
         cooldown: level >= 3 ? 2 : 3, // 3 means usable every third turn

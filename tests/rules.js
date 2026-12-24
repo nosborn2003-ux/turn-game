@@ -72,9 +72,9 @@ try {
   put([["ogre", 9, 1]], [9, 2], ["knockback"]); rnd(0.9); btn("heavy").click(); step(); ok("a miss does not push", sameTile(position.ogre1, P(9, 1)) && health.ogre1 === 60);
   put([["ogre", 9, 1], ["ogre", 9, 3], ["archer", 0, 0]], [9, 2], ["cleave"]); rnd(0.1); btn("heavy").click(); step(); ok("cleave hits both neighbours only", health.ogre1 === 36 && health.ogre2 === 36 && health.archer1 === 18);
   put([["ogre", 9, 1], ["ogre", 9, 3]], [9, 2], ["cleave", "knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("cleave + knockback", sameTile(position.ogre1, P(9, 0)) && sameTile(position.ogre2, P(9, 6)));
-  put([["ogre", 9, 6]], [9, 2], ["leap"]); ok("leap button", btn("leap") && !btn("leap").disabled); rnd(0.1); btn("leap").click(); walk(); ok("lands next to target", sameTile(position.player, P(9, 5))); step(); ok("leap 18 damage", health.ogre1 === 42);
+  put([["ogre", 9, 6]], [9, 2], ["leap"]); ok("leap button", btn("leap") && !btn("leap").disabled); rnd(0.1); btn("leap").click(); walk(); ok("lands next to target", sameTile(position.player, P(9, 5))); step(); ok("leap 24 damage", health.ogre1 === 36);
   mine(); ok("leap cooling down", btn("leap").textContent.includes("Ready in 2 turns") && btn("leap").disabled); endTurnEl.click(); mine(); ok("ready in 1", cooldowns.leap === 1); endTurnEl.click(); mine(); ok("leap ready third turn", !btn("leap").disabled);
-  put([["ogre", 9, 3]], [9, 2], ["leap"]); rnd(0.1); btn("leap").click(); walk(); step(); ok("leap when adjacent stays put", sameTile(position.player, P(9, 2)) && health.ogre1 === 42);
+  put([["ogre", 9, 3]], [9, 2], ["leap"]); rnd(0.1); btn("leap").click(); walk(); step(); ok("leap when adjacent stays put", sameTile(position.player, P(9, 2)) && health.ogre1 === 36);
   put([["archer", 4, 5]], [4, 3], ["leap"]); ok("leap goes over rocks", !btn("leap").disabled && btn("quick").disabled);
   put([["archer", 9, 9], ["ogre", 8, 9], ["ogre", 9, 8]], [9, 5], ["leap"]); clickAt(9, 9); ok("no room to land", targetId === "archer1" ? btn("leap").textContent.includes("No room") : false);
   put([["ogre", 9, 9]], [9, 0], ["blade", "boots", "longShot", "steady"]); ok("stat upgrades", btn("quick").textContent.includes("⚔️ 11🎯 100%🏹 6") && btn("heavy").textContent.includes("⚔️ 30🎯 90%") && hero.moveRange === 4 && upgradeText("steady", 2).includes("never misses"));
@@ -179,7 +179,7 @@ try {
   // upgrade levels
   const own = (...ids) => { ownedUpgrades = ids; buildHero(); return hero; };
   ok("vampire levels", own("vampire").healOnKill === 5 && own("vampire", "vampire").healOnKill === 10 && own("vampire", "vampire", "vampire").healOnKill === 15);
-  ok("leap levels", own("leap").attacks.leap.range === 4 && own("leap", "leap").attacks.leap.range === 6 && own("leap", "leap").attacks.leap.cooldown === 3 && own("leap", "leap", "leap").attacks.leap.cooldown === 2);
+  ok("leap levels", own("leap").attacks.leap.range === 4 && own("leap", "leap").attacks.leap.range === 6 && own("leap", "leap").attacks.leap.cooldown === 3 && own("leap", "leap", "leap").attacks.leap.cooldown === 2 && own("leap", "leap").attacks.leap.multiplier === 2 && own("leap", "leap", "leap").attacks.leap.multiplier === 2.5);
   ok("cleave, steady and vitality levels", own("cleave", "cleave").attacks.heavy.range === 2 && own("steady", "steady").attacks.heavy.hitChance === 1 && own("vitality", "vitality").maxHealth === 130);
   ok("every upgrade level has a text", Object.keys(UPGRADES).every((id) => { for (let l = 1; l <= Math.min(maxUpgradeLevel(id), 5); l++) if (!upgradeText(id, l)) return false; return true; }));
   put([["ogre", 9, 1]], [9, 2], ["knockback", "knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("level 2 slam", health.ogre1 === 18);
