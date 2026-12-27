@@ -216,6 +216,8 @@
     #home p { margin: 0; font-size: 0.9rem; color: #b6c0ce; }
     #home .logo { font-size: 4rem; line-height: 1; }
     #home #replace-note { margin-top: -6px; }
+    #chapter-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; background: #2a3342; border-radius: 10px; }
+    select { padding: 8px 10px; font: inherit; font-weight: 600; color: #eef1f5; background: #3a4559; border: 0; border-radius: 8px; }
     #home .settings { padding: 6px 14px; background: #2a3342; border-radius: 10px; }
     .panel {
       max-width: min(400px, 94vw);
@@ -249,19 +251,19 @@
     /* One column. What you need for a turn comes first: your health, the board,
        your target and your attacks. */
     @media (max-width: 760px) {
-      body { padding: 6px 10px; }
-      .title { flex-wrap: nowrap; gap: 10px; margin-bottom: 6px; }
+      body { padding: 2px 10px; }
+      .title { flex-wrap: nowrap; gap: 10px; margin-bottom: 4px; }
       #home { padding: 10px 0; }
       .title h1 { display: none; }
       #progress { flex: 1; font-size: 0.85rem; }
       #key-button span { display: none; }
       #key-button, #menu-button { padding: 4px 9px; }
-      .layout { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; max-width: 440px; margin: 0 auto; }
+      .layout { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; max-width: 440px; margin: 0 auto; }
       .battle, .side { display: contents; }
       .layout > * > * { grid-column: 1 / -1; order: 4; }
 
       #player-card { order: 0; }
-      #player-card .fighter { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 4px 10px; }
+      #player-card .fighter { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 2px 10px; }
       #player-card header { display: none; }
       #player-card .unit { flex: 1 0 200px; margin: 0; }
       #player-card .detail { margin: 0; padding: 0; border: 0; font-size: 0; }
@@ -297,7 +299,8 @@
       <div class="logo" aria-hidden="true">🧙</div>
       <h1>Watch Your Step, Wizard</h1>
       <button id="continue">Continue run<small id="continue-details"></small></button>
-      <button id="start">Start new run<small>How many dragons can you defeat?</small></button>
+      <label id="chapter-row" hidden>Start from <select id="chapter"></select></label>
+      <button id="start">Start new run<small id="start-details"></small></button>
       <p id="replace-note">This replaces the run you have in progress.</p>
       <button id="start-tutorial">Play tutorial<small>Two short practice fights</small></button>
       <div class="settings">
@@ -351,7 +354,8 @@
         <li>Blue tiles are where you can move. Point at one, or tap it, to see in red what you could attack from there.</li>
         <li>Point at an enemy, or tap it, to see in orange where it could attack next turn. A dragon's fire is marked 🔥 instead.</li>
         <li>Rocks block movement and attacks, so use them as cover.</li>
-        <li>Clear a level to heal a little and choose an upgrade. Defeating a dragon heals you fully. If you are defeated, you start again from level 1.</li>
+        <li>Clear a level to heal a little and choose an upgrade. Defeating a dragon heals you fully.</li>
+        <li>Defeating a dragon also unlocks the next chapter. You can start a run from any chapter you have unlocked, and first choose the upgrades for the levels you skip.</li>
       </ul>
       <h2>What the emojis mean</h2>
       <dl id="stat-key-list"></dl>
@@ -369,7 +373,7 @@
       <label><input type="checkbox" data-setting="sound"> Sound effects</label>
       <label><input type="checkbox" data-setting="fastEnemies"> Faster enemy turns</label>
       <h2>This run</h2>
-      <button id="restart-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Restart run<small>Back to level 1, without your upgrades</small></button>
+      <button id="restart-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Restart run<small id="restart-note"></small></button>
       <button id="quit-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Quit to start page<small id="quit-note">You can continue this run later</small></button>
       <button popovertarget="menu" popovertargetaction="hide">Close</button>
     </div>

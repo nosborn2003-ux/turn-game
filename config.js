@@ -26,8 +26,8 @@ const ENEMY_TYPES = {
     about: "Walks up to you and swings a club. It hits hard but can miss, and only reaches the tile next to it. Wear it down from a distance.",
     sprite: "👹",
     color: "#ff8a5c",
-    maxHealth: 60,
-    attack: 12,
+    maxHealth: 54,
+    attack: 10,
     moveRange: 4,
     attacks: {
       smash: { name: "Club Smash", multiplier: 1.5, hitChance: 0.7, range: 1, color: "#ff8a5c", size: 20 },

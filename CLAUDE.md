@@ -36,6 +36,8 @@ Run these after changing anything that affects difficulty: stats, attacks, enemy
 bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 run:careful:300:smart
 bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.12"   # try a change without editing files
 bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
+# start every game from chapter 2, with drafted upgrades
+bash tests/run.sh 'run:mid:300:random:let s=startRun;startRun=()=>{s(2);while(outcome==="drafting")pickUpgrade()}'
 ```
 
 `tests/run.sh` explains the options. Up to four jobs run at once, and each stops within a minute.
@@ -45,14 +47,14 @@ bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, eac
 - The numbers compare versions of the game. They don't predict how often a person wins, so the user's own playtesting outranks them.
 - If a simulation shows something is too strong, say so and fix it. Vampire once shipped like that, and playtesting found the same problem.
 
-Baselines from December 2026, as the share of games that beat each dragon:
+Baselines from late December 2026, after the ogre was weakened, as the share of games that beat each dragon:
 
 | Player | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
-| careful | about 78% | 40% | 23% |
-| mid | about 75% | 35% | 15 to 20% |
-| bold | about 50% | 17% | 7% |
-| careful, smart picks | about 90% | 70% | 45% |
+| careful | about 93% | 70% | 45 to 50% |
+| mid | about 89% | 55% | 35% |
+| bold | about 60% | 28% | 16% |
+| careful, smart picks | about 99% | 80% | 58% |
 
 Ordinary levels should be won 95 to 100% of the time in the first chapter, easing to between 80 and 95%. Dragons are the peaks. Look out for sudden walls, for a point where it becomes trivial, and for levels that can't be won even from full health (nearly none, see the end of the output).
 
@@ -61,12 +63,13 @@ Ordinary levels should be won 95 to 100% of the time in the first chapter, easin
 The user made these choices. Keep to them unless asked.
 
 - **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
+- **Checkpoints:** beating a dragon unlocks the next chapter. A run started there first drafts the upgrades for the levels it skips, instead of restoring the old build, which could be too weak to go on with. After a defeat, you retry the chapter you got to. Unlocked chapters follow from `records.bestLevel`.
 - **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn.
 - **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
 - **Difficulty:** hard but doable, without feeling grindy. There is one balance for everyone. Easy, Normal and Hard were removed, because an endless run already gets harder until it beats you.
 - **Tutorial:** a separate practice run that never touches the saved run or records. Each step is a pop-up, the player tries it, and that brings up the next one.
 - **New enemies:** each is explained in a pop-up the first time it appears in a real run, once per browser.
-- **Ogre:** one attack, not two.
+- **Ogre:** a simple melee enemy that introduces the game, with one attack, not two. It shouldn't be scarier than the dragon.
 - **Interface:** stats are emojis, explained under Help. Movement is blue, what you could attack is red, and what an enemy could attack is orange. Sound is off by default.
 
 ## Things that are easy to break

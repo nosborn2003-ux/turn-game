@@ -33,17 +33,19 @@ The first time you meet each kind of enemy, a pop-up explains what it does.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
 - **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times. If you are defeated, you start again from level 1.
+Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times.
+
+Defeating a dragon also unlocks the next chapter as a checkpoint. A new run can start from any chapter you have unlocked: you first choose the upgrades for the levels you skip, one after another, and then begin the chapter with full health. If you are defeated, you can retry the chapter you got to in the same way.
 
 A run ends with a summary of how far you got, what defeated you, and your upgrades.
 
 ## Saving
 
-Your progress is saved in the browser you play in: the current run, the highest level you have reached, the number of dragons you have defeated (🐲), and your settings. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
+Your progress is saved in the browser you play in: the current run, the highest level you have reached (which decides the chapters you can start from), the number of dragons you have defeated (🐲), and your settings. If you quit or close the page during a run, **Continue run** on the start page takes you back to the start of your last turn. Clearing the browser's site data erases it all.
 
 ## Start page and settings
 
-Start a new run from the start page, or continue the one in progress. During a run, the ⚙️ button lets you restart it from level 1 or quit to the start page.
+Start a new run from the start page, or continue the one in progress. Once you have defeated a dragon, you can also choose which chapter to start from. During a run, the ⚙️ button lets you restart it from where it began or quit to the start page.
 
 Both places have these settings:
 

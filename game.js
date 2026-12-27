@@ -80,6 +80,7 @@ const HINTS = {
 const homeEl = document.getElementById("home");
 const gameEl = document.getElementById("game");
 const continueEl = document.getElementById("continue");
+const chapterEl = document.getElementById("chapter");
 const boardEl = document.getElementById("board");
 const effectsEl = document.getElementById("effects");
 const statusEl = document.getElementById("status");
@@ -105,7 +106,8 @@ let settings = loadSettings(); // { sound, fastEnemies }
 let records = loadRecords(); // { bestLevel, dragonsDefeated }
 let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked, repeated for each level
-let levelIndex;
+let levelIndex; // while drafting, the level whose upgrade is being chosen
+let startIndex = 0; // the level the run started from, the first of a chapter
 let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
 let level; // the current one: { name, hint, enemies }, and for the tutorial { rocks, upgrades }
 let isTutorial = false; // the tutorial is a practice run, which is never saved
@@ -124,8 +126,8 @@ let scorched; // tiles that have burned, and hurt the hero from then on
 let cooldowns; // turns until each of the player's attacks is ready again
 let round; // goes up each time the player's turn comes round
 let turn; // id of the fighter whose turn it is, or "over"
-let outcome; // once over: "cleared" (the level), "won" (the run) or "lost"
-let upgradeChoices; // ids on offer after clearing a level
+let outcome; // once over: "cleared" (the level), "won" (the tutorial) or "lost"; or "drafting"
+let upgradeChoices; // ids on offer after clearing a level, or while drafting
 let targetId; // the enemy the player's attacks are aimed at
 let hasMoved; // whether the current fighter has used its move this turn
 let isAnimating; // true while a move or attack animation is playing
@@ -151,10 +153,29 @@ function showHome() {
   document.getElementById("start-tutorial").classList.toggle("quiet", !isNewcomer);
   if (canContinue) {
     document.getElementById("continue-details").textContent =
-      `Level ${levelIndex + 1}, ${health.player}/${hero.maxHealth} health`;
+      outcome === "drafting"
+        ? `Choosing upgrades for chapter ${chapterOf(startIndex)}`
+        : `Level ${levelIndex + 1}, ${health.player}/${hero.maxHealth} health`;
   }
+  showChapters();
   document.getElementById("records").textContent = `Best level ${records.bestLevel} · Dragons defeated ${records.dragonsDefeated} 🐲`;
   showPage(homeEl);
+}
+
+// Lists the chapters a run can start from, with the furthest one selected.
+function showChapters() {
+  const count = chapterOf(records.bestLevel - 1);
+  const options = Array.from({ length: count }, (_, i) => new Option(`Chapter ${i + 1}`, i + 1));
+  chapterEl.replaceChildren(...options);
+  chapterEl.value = count;
+  document.getElementById("chapter-row").hidden = count === 1;
+  describeStart();
+}
+
+function describeStart() {
+  const upgrades = firstIndexOf(Number(chapterEl.value));
+  document.getElementById("start-details").textContent =
+    upgrades === 0 ? "How many dragons can you defeat?" : `Level ${upgrades + 1}, after choosing ${upgrades} upgrades`;
 }
 
 function showPage(pageEl) {
@@ -165,22 +186,38 @@ function showPage(pageEl) {
 
 // ---- Runs and levels ----
 
-function startRun() {
+// Chapters after the first start by choosing the upgrades for the levels skipped.
+function startRun(chapter = 1) {
   isTutorial = false;
+  startIndex = firstIndexOf(chapter);
   startFirstLevel();
 }
 
 function startTutorial() {
   writeSaved(TUTORIAL_KEY, true);
   isTutorial = true;
+  startIndex = 0;
   hint = null;
   shownHints = [];
   startFirstLevel();
 }
 
+// After a defeat, the run starts again from the chapter it got to.
 function restart() {
   if (isTutorial) startTutorial();
-  else startRun();
+  else startRun(chapterOf(restartIndex()));
+}
+
+function restartIndex() {
+  return outcome === "lost" && !isTutorial ? firstIndexOf(chapterOf(levelIndex)) : startIndex;
+}
+
+function chapterOf(index) {
+  return Math.floor(index / RUN.chapterLength) + 1;
+}
+
+function firstIndexOf(chapter) {
+  return (chapter - 1) * RUN.chapterLength;
 }
 
 function startFirstLevel() {
@@ -189,7 +226,29 @@ function startFirstLevel() {
   ownedUpgrades = [];
   buildHero();
   runStats = { turns: 0, kills: 0, damageDealt: 0, damageTaken: 0, defeatedBy: null };
-  startLevel(0);
+  if (startIndex > 0) startDraftPick(0);
+  else startLevel(0);
+}
+
+// Offers the upgrade that would have followed a level the run skips.
+function startDraftPick(index) {
+  levelIndex = index;
+  level = {
+    name: `Prepare for chapter ${chapterOf(startIndex)}`,
+    hint: "Choose the upgrades you would have earned on the way.",
+    enemies: [],
+  };
+  setUpFighters();
+  rocks = [];
+  resetLevel();
+  turn = "over";
+  outcome = "drafting";
+  upgradeChoices = pickUpgradeChoices();
+  buildCards();
+  buildAttackButtons();
+  logLevelStart();
+  saveRun();
+  render();
 }
 
 function buildHero() {
@@ -261,6 +320,18 @@ function startLevel(index) {
   health.player = heroHealth;
 
   rocks = level.rocks ?? generateRocks();
+  resetLevel();
+  saveRecords({ bestLevel: Math.max(records.bestLevel, index + 1) });
+
+  buildCards();
+  buildAttackButtons();
+  logLevelStart();
+  startTurn("player");
+  introduceEnemies();
+}
+
+// Clears what is left of the previous level.
+function resetLevel() {
   fire = null;
   scorched = [];
   cooldowns = {};
@@ -270,15 +341,9 @@ function startLevel(index) {
   targetId = null;
   isAnimating = false;
   movingIds = [];
+  tappedTile = null;
   isLooking = false;
   hasLooked = false;
-  saveRecords({ bestLevel: Math.max(records.bestLevel, index + 1) });
-
-  buildCards();
-  buildAttackButtons();
-  logLevelStart();
-  startTurn("player");
-  introduceEnemies();
 }
 
 // Explains the level's enemies that the player has not met before, once per
@@ -326,7 +391,11 @@ function checkLevelOver() {
     outcome = "cleared";
     const healing = isChapterEnd(levelIndex) ? 100 : HEALING;
     healFighter("player", Math.round((hero.maxHealth * healing) / 100));
-    if (isChapterEnd(levelIndex)) saveRecords({ dragonsDefeated: records.dragonsDefeated + 1 });
+    if (isChapterEnd(levelIndex)) {
+      // Counts as reaching the next level, which unlocks its chapter right away.
+      const bestLevel = Math.max(records.bestLevel, levelIndex + 2);
+      saveRecords({ bestLevel, dragonsDefeated: records.dragonsDefeated + 1 });
+    }
     upgradeChoices = pickUpgradeChoices();
     saveRun();
   }
@@ -344,8 +413,8 @@ function isChapterEnd(index) {
 }
 
 function showChapterDone() {
-  const chapter = (levelIndex + 1) / RUN.chapterLength;
-  const text = "You defeated the dragon! You are back to full health, and can choose an upgrade. The next chapter will be harder.";
+  const chapter = chapterOf(levelIndex);
+  const text = `You defeated the dragon! You are back to full health, and can choose an upgrade. The next chapter will be harder, but from now on you can start a run from chapter ${chapter + 1}.`;
   const summary = createElement("dl", "summary", ...createSummaryRows());
   showPopup(`🐲 Chapter ${chapter} complete!`, [createElement("p", "", text), summary], "Continue");
 }
@@ -360,12 +429,13 @@ function pickUpgradeChoices() {
 }
 
 function chooseUpgrade(id) {
-  if (outcome !== "cleared" || !upgradeChoices.includes(id)) return;
+  if (!upgradeChoices.includes(id)) return;
   const { maxHealth } = hero;
   ownedUpgrades.push(id);
   buildHero();
   health.player += hero.maxHealth - maxHealth;
-  startLevel(levelIndex + 1);
+  if (outcome === "drafting" && levelIndex + 1 < startIndex) startDraftPick(levelIndex + 1);
+  else startLevel(levelIndex + 1);
 }
 
 function shuffled(items) {
@@ -516,6 +586,7 @@ function saveRun() {
   writeSaved(RUN_KEY, {
     version: RUN_VERSION,
     ownedUpgrades,
+    startIndex,
     levelIndex,
     level,
     health,
@@ -543,14 +614,16 @@ function resumeRun() {
   const saved = readSaved(RUN_KEY);
   if (saved?.version !== RUN_VERSION) return false;
   try {
-    ({ ownedUpgrades, levelIndex, level } = saved);
+    // Runs saved before there were checkpoints all started from level 1.
+    ({ ownedUpgrades, startIndex = 0, levelIndex, level } = saved);
     buildHero();
     setUpFighters();
     // Its enemies may have been changed since.
     if (Object.keys(fighters).join() !== Object.keys(saved.health).join()) return false;
     ({ health, position, rocks, fire, scorched, cooldowns, round, outcome } = saved);
     ({ upgradeChoices, targetId, runStats } = saved);
-    turn = outcome === "cleared" ? "over" : "player";
+    for (const id of Object.keys(health)) health[id] = Math.min(health[id], fighters[id].maxHealth);
+    turn = outcome === null ? "player" : "over";
     hasMoved = false;
     isAnimating = false;
     movingIds = [];
@@ -1228,7 +1301,9 @@ function addLogBlock(title, note, color) {
 function logLevelStart() {
   const { name, hint: advice } = level;
   logEl.replaceChildren();
-  addLogBlock(name, `${isTutorial ? "Tutorial" : "Level"} ${levelIndex + 1}`, "#f2c14e");
+  let note = `${isTutorial ? "Tutorial" : "Level"} ${levelIndex + 1}`;
+  if (outcome === "drafting") note = `Upgrade ${levelIndex + 1} of ${startIndex}`;
+  addLogBlock(name, note, "#f2c14e");
   log(advice);
 }
 
@@ -1380,6 +1455,8 @@ function renderCards() {
 // On small screens the enemy cards are far down the page, so there the current
 // target is also described right below the board.
 function renderTargetCard() {
+  targetCardEl.hidden = turn === "over";
+  if (targetId === null) return; // there are no enemies while drafting
   const fighter = fighters[targetId];
   const stats = createElement(
     "span",
@@ -1389,7 +1466,6 @@ function renderTargetCard() {
   );
   const header = createElement("header", "", createElement("h2", "", `${fighter.sprite} ${fighter.name}`), stats);
   targetCardEl.replaceChildren(header, ...createAbilityRows(fighter));
-  targetCardEl.hidden = turn === "over";
 }
 
 function renderBoard() {
@@ -1500,7 +1576,8 @@ function renderControls() {
   if (isTutorial) {
     progressEl.textContent = `Tutorial ${levelIndex + 1}/${TUTORIAL_LEVELS.length}`;
   } else {
-    progressEl.textContent = `Level ${levelIndex + 1} · Best ${records.bestLevel} · 🐲 ${records.dragonsDefeated}`;
+    const place = outcome === "drafting" ? `Chapter ${chapterOf(startIndex)}` : `Level ${levelIndex + 1}`;
+    progressEl.textContent = `${place} · Best ${records.bestLevel} · 🐲 ${records.dragonsDefeated}`;
   }
   statusEl.textContent = statusText();
   for (const button of attacksEl.children) {
@@ -1511,19 +1588,23 @@ function renderControls() {
   attacksEl.hidden = isOver;
   endTurnEl.disabled = !canPlayerAct();
   endTurnEl.hidden = isOver;
-  restartEl.hidden = !isOver || outcome === "cleared";
+  restartEl.hidden = outcome !== "lost" && outcome !== "won";
   leaveEl.hidden = restartEl.hidden;
   document.getElementById("quit-note").hidden = isTutorial || !restartEl.hidden;
   // Finishing the tutorial leads back to the start page.
   const isTutorialWon = isTutorial && outcome === "won";
   if (isTutorialWon) restartEl.hidden = true;
   leaveEl.classList.toggle("quiet", !isTutorialWon);
-  restartEl.textContent = "Try again";
+  const from = restartIndex();
+  restartEl.textContent = from === 0 ? "Try again" : `Retry chapter ${chapterOf(from)}`;
+  document.getElementById("restart-note").textContent =
+    from === 0 ? "Back to level 1, without your upgrades" : `Back to level ${from + 1}, with new upgrades to choose`;
 }
 
 function statusText() {
   if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
   if (isTutorial && outcome === "won") return "🎓 Tutorial complete!";
+  if (outcome === "drafting") return `Choose upgrade ${levelIndex + 1} of ${startIndex}`;
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
   if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose an upgrade";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
@@ -1560,10 +1641,12 @@ function renderSummary() {
 function createSummaryRows() {
   const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
   const upgrades = ownedUpgradeIcons().map((el) => el.textContent);
+  const levelsDone = (outcome === "cleared" ? levelIndex + 1 : levelIndex) - startIndex;
   const rows = {
+    "Started from": startIndex > 0 ? `Chapter ${chapterOf(startIndex)}` : null,
     "Level reached": `${levelIndex + 1} (${level.name})`,
     "Defeated by": defeatedBy,
-    "Dragons defeated": Math.floor((outcome === "cleared" ? levelIndex + 1 : levelIndex) / RUN.chapterLength),
+    "Dragons defeated": Math.floor(levelsDone / RUN.chapterLength),
     Turns: turns,
     "Enemies defeated": kills,
     Damage: `${damageDealt} dealt, ${damageTaken} taken`,
@@ -1586,7 +1669,7 @@ function renderUpgrades() {
     return button;
   });
   upgradesEl.replaceChildren(...buttons);
-  upgradesEl.hidden = outcome !== "cleared";
+  upgradesEl.hidden = outcome !== "cleared" && outcome !== "drafting";
 }
 
 // ---- Setup ----
@@ -1639,7 +1722,8 @@ popupEl.addEventListener("close", () => {
   else writeSaved(MET_KEY, [...metEnemyTypes(), ...newEnemyTypes()]);
 });
 
-document.getElementById("start").addEventListener("click", startRun);
+document.getElementById("start").addEventListener("click", () => startRun(Number(chapterEl.value)));
+chapterEl.addEventListener("change", describeStart);
 
 // The settings are on both the start page and the menu.
 const settingEls = document.querySelectorAll("[data-setting]");
