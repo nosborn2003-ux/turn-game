@@ -33,7 +33,7 @@ Send-Click 'continueEl'
 if ((Get-Js $state) -eq $before) { 'PASS a reload keeps the run' } else { $script:failed++; 'FAIL a reload keeps the run' }
 
 # The chapter pop-up
-[void](Get-Js 'writeSaved(MET_KEY, Object.keys(ENEMY_TYPES)); ownedUpgrades = ["blade", "leap", "leap", "boots", "cleave"]; buildHero(); startLevel(5); enemyIds().forEach((id) => (health[id] = 0)); checkLevelOver()')
+[void](Get-Js 'writeSaved(MET_KEY, [...Object.keys(ENEMY_TYPES), "river"]); ownedUpgrades = ["blade", "leap", "leap", "boots", "cleave"]; buildHero(); startLevel(5); enemyIds().forEach((id) => (health[id] = 0)); checkLevelOver()')
 Wait-Js 'popupEl.open'
 Assert-Js 'defeating the dragon completes the chapter' 'document.getElementById("popup-title").textContent.includes("Chapter 1 complete")'
 Save-Shot 'chapter'

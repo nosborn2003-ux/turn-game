@@ -31,7 +31,8 @@ const runTimers = () => {
 };
 const canHitPlayer = (id) => reachableTiles(id).some((tile) => attacksReaching(id, tile, position.player).length > 0);
 
-// Where a push would leave an enemy, and whether it is slammed into something.
+// Where a push would leave an enemy, and whether it is slammed into something or
+// swept away.
 function pushResult(id, from, tiles) {
   const rowStep = Math.sign(position[id].row - from.row);
   const colStep = Math.sign(position[id].col - from.col);
@@ -41,6 +42,7 @@ function pushResult(id, from, tiles) {
     const occupant = isOnGrid(next) && livingFighterAt(next);
     if (!isOnGrid(next) || isRock(next) || (occupant && occupant !== "player")) return { tile, isSlammed: true };
     tile = next;
+    if (isWater(tile) && !canCrossWater(id)) return { tile, isSwept: true };
   }
   return { tile, isSlammed: false };
 }
@@ -70,9 +72,12 @@ function choosePlay() {
   const consider = (play) => {
     if (!best || play.score > best.score) best = play;
   };
+  // With a river in between, what counts is the way across a bridge.
+  const walks = level.river ? alive.map((id) => new Map(walkableTiles(position[id]).map((tile) => [tileKey(tile), tile.steps]))) : null;
+  const stepsTo = (tile) => walks.map((steps) => steps.get(tileKey(tile)) ?? Infinity);
   for (const tile of reachableTiles("player")) {
     position.player = tile;
-    const base = -0.4 * Math.min(...alive.map((id) => distance(tile, position[id])));
+    const base = -0.4 * Math.min(20, ...(walks ? stepsTo(tile) : alive.map((id) => distance(tile, position[id]))));
     consider({ tile, score: base - CAUTION * danger(tile) });
     for (const enemyId of alive) {
       for (const attackId of playerAttacksOn(enemyId)) {
@@ -91,7 +96,11 @@ function choosePlay() {
             deadId = id;
           } else if (attack.push) {
             const before = position[id];
-            const { tile: after, isSlammed } = pushResult(id, tile, attack.push.tiles);
+            const { tile: after, isSlammed, isSwept } = pushResult(id, tile, attack.push.tiles);
+            if (isSwept) {
+              value += hitChance * (8 + health[id] - damage + threats[id].damage * CAUTION);
+              continue;
+            }
             const slam = Math.round(hero.attack * attack.push.slamMultiplier);
             if (isSlammed) value += hitChance * Math.min(slam, health[id] - damage);
             position[id] = after;

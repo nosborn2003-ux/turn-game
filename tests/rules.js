@@ -48,9 +48,10 @@ try {
   put([["dragon", 0, 9]], [9, 3]); endTurnEl.click(); mine();
   ok("fire marked around hero, nothing burned yet", fire && fire.tiles.length === 9 && fire.tiles.every((t) => distance(t, P(9, 3)) <= 2 && !isRock(t)) && at(9, 2).textContent === "🔥" && health.player === 100 && scorched.length === 0);
   endTurnEl.click(); mine(); ok("blast does 30 if you stay, not scorch as well", health.player === 70 && scorched.length === 9);
-  ok("spread is marked in advance, next to scorched ground", fire.tiles.length === 13 && fire.tiles.slice(9).every((t) => !includesTile(scorched, t) && scorched.some((s) => distance(s, t) === 1)));
+  ok("spread is marked in advance, next to scorched ground", fire.tiles.length === 15 && fire.tiles.slice(9).every((t) => !includesTile(scorched, t) && scorched.some((s) => distance(s, t) === 1)));
   put([["dragon", 0, 9]], [9, 3]); endTurnEl.click(); mine(); clickAt(9, 6); mine(); ok("dodging works, ground scorched", health.player === 100 && scorched.length === 9 && at(9, 2).classList.contains("scorched"));
-  fire = null; position.player = P(9, 3); hasMoved = true; endTurnEl.click(); mine(); ok("scorched ground does 10", health.player === 90);
+  fire = null; position.player = P(9, 3); hasMoved = true; endTurnEl.click(); mine(); ok("scorched ground does 20", health.player === 80);
+  put([["dragon", 0, 9]], [9, 3]); scorched = Array.from({ length: 10 }, (_, c) => P(3, c)); round = 5; endTurnEl.click(); mine(); ok("fire spreads faster in later rounds", fire.tiles.length === 9 + 4 + 4 * 2);
   put([["dragon", 9, 5, { maxHealth: 5 }], ["goblin", 0, 0]], [9, 3]); fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; scorched = [P(9, 2)]; clickAt(9, 5); rnd(0.1); btn("quick").click(); step(); ok("fire and scorching end with the dragon", fire === null && scorched.length === 0 && turn !== "over");
   put([["dragon", 0, 9]], [9, 3]); health.player = 20; fire = { ownerId: "dragon1", tiles: [P(9, 3)] }; endTurnEl.click(); until(() => turn === "over"); ok("fire can defeat you", outcome === "lost" && !pending.length);
   put([["dragon", 0, 9]], [9, 3]); health.player = 10; scorched = [P(9, 3)]; endTurnEl.click(); until(() => turn === "over"); ok("scorched ground can defeat you", outcome === "lost" && !pending.length);
@@ -171,8 +172,8 @@ try {
   introduceEnemies = realIntro; const shut = () => { popupEl.close(); popupEl.dispatchEvent(new Event("close")); }, names = () => [...document.querySelectorAll("#popup-body dt")].map((d) => d.textContent).join();
   localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; Math.random = REAL;
   startTutorial(); ok("no pop-ups in the tutorial", !popupEl.open); startRun(); ok("pop-up for the ogre", popupEl.open && names() === "👹Ogre" && document.getElementById("popup-body").textContent.includes(ENEMY_TYPES.ogre.about)); document.getElementById("close-popup").click(); shut();
-  const shown = []; for (let i = 0; i < 6; i++) { startLevel(i); shown.push(popupEl.open ? names() : "-"); if (popupEl.open) shut(); } ok(`one pop-up per new enemy: ${shown}`, shown.join() === "-,🧝Archer,👺Goblin,🧚Healer,-,🐲Dragon");
-  startRun(); ok("only once per browser", !popupEl.open && readSaved(MET_KEY).length === 5); writeSaved(MET_KEY, "junk"); startRun(); ok("bad list ignored", popupEl.open && names() === "👹Ogre"); popupEl.close();
+  const shown = []; for (let i = 0; i < 6; i++) { startLevel(i); shown.push(popupEl.open ? names() : "-"); if (popupEl.open) shut(); } ok(`one pop-up per new enemy: ${shown}`, shown.join() === "-,🧝Archer,👺Goblin,-,-,🐲Dragon");
+  startRun(); ok("only once per browser", !popupEl.open && readSaved(MET_KEY).length === 4); writeSaved(MET_KEY, "junk"); startRun(); ok("bad list ignored", popupEl.open && names() === "👹Ogre"); popupEl.close();
   localStorage.removeItem(MET_KEY); showHome(); continueEl.click(); ok("unread pop-up returns on continue", popupEl.open); shut(); ok("every enemy type is described", Object.values(ENEMY_TYPES).every((t) => t.about)); introduceEnemies = () => {};
   localStorage.clear(); records = loadRecords(); settings = loadSettings();
 
@@ -192,9 +193,9 @@ try {
   localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; let oddLevels = [], kinds = new Set(), most = 0; startRun();
   for (let k = 0; k < 600; k++) { const i = k % 60; own(...Array(Math.floor(i / 3)).fill("blade"), ...Array(Math.floor(i / 3)).fill("vitality")); health = { player: 50 }; pending = []; startLevel(i);
     const foes = enemyIds(), types = level.enemies.map((e) => e.type); most = Math.max(most, foes.length); types.forEach((t) => kinds.add(t));
-    const isBad = foes.length < 1 || foes.length > 10 || new Set(Object.values(position).map(key2)).size !== foes.length + 1 || rocks.length !== 8 || walkableTiles(P(9, 4)).length !== 92 || types.every((t) => t === "healer") || types.includes("dragon") !== ((i + 1) % 6 === 0) || Object.values(position).some((p) => rocks.some((r) => distance(r, p) <= 1)) || types.some((t) => i + 1 < (RUN.enemies[t]?.from ?? 0)) || (foes.length > 1 && estimateToll(level.enemies) > RUN.maxToll * hero.maxHealth) || Object.values(fighters).some((f) => ![f.maxHealth, f.attack].every(Number.isInteger));
+    const isBad = foes.length < 1 || foes.length > 10 || new Set(Object.values(position).map(key2)).size !== foes.length + 1 || rocks.length !== (level.river ? 5 : 8) || walkableTiles(P(9, 4)).length !== 100 - rocks.length - (level.river?.water.length ?? 0) || !level.river !== !(i >= 6 && (i < 12 || level.river)) || types.every((t) => t === "healer") || types.includes("dragon") !== ((i + 1) % 6 === 0) || Object.values(position).some((p) => rocks.some((r) => distance(r, p) <= 1)) || types.some((t) => i + 1 < (RUN.enemies[t]?.from ?? 0)) || (foes.length > 1 && estimateToll(level.enemies) > RUN.maxToll * hero.maxHealth) || Object.values(fighters).some((f) => ![f.maxHealth, f.attack].every(Number.isInteger));
     if (isBad) oddLevels.push(i + 1 + ":" + level.name); }
-  ok(`600 levels are valid, up to ${most} enemies ${oddLevels.slice(0, 3)}`, oddLevels.length === 0 && kinds.size === 5 && most >= 7);
+  ok(`600 levels are valid, up to ${most} enemies ${oddLevels.slice(0, 3)}`, oddLevels.length === 0 && kinds.size === 6 && most >= 7);
   let noDebut = 0; for (let k = 0; k < 200; k++) for (const [type, { from }] of Object.entries(RUN.enemies)) { own(); health = { player: 100 }; startLevel(from - 1); if (!fighters[`${type}1`]) noDebut++; } ok("each enemy appears on its first level", noDebut === 0);
   own(); startLevel(5); ok("no growth in the first chapter", enemyIds().every((id) => fighters[id].maxHealth === ENEMY_TYPES[id.replace(/\d/, "")].maxHealth));
   own("leap", "leap", "vitality"); pending = []; startLevel(12); ok("later enemies are stronger", enemyIds().every((id) => fighters[id].maxHealth === Math.round(ENEMY_TYPES[id.replace(/\d/, "")].maxHealth * (1 + 7 * RUN.healthGrowth))));
@@ -224,6 +225,28 @@ try {
   restartEl.click(); ok("retry starts from the chapter reached", outcome === "drafting" && startIndex === 12 && statusEl.textContent === "Choose upgrade 1 of 12"); ok("no enemies to click in a draft", (at(5, 5).click(), endTurnEl.click(), !pending.length));
   startRun(); const oldRun = readSaved(RUN_KEY); delete oldRun.startIndex; oldRun.health.ogre1 = 60; writeSaved(RUN_KEY, oldRun); startIndex = 6; ok("runs from before checkpoints continue", resumeRun() && startIndex === 0 && health.ogre1 === 54);
   startRun(2); showHome(); startTutorial(); ok("the tutorial ignores checkpoints", startIndex === 0 && canPlayerAct() && hint === "move"); health.player = 0; checkLevelOver(); ok("and retries itself", restartEl.textContent === "Try again"); showHome();
+  localStorage.clear(); records = loadRecords(); settings = loadSettings();
+
+  // rivers: a straight one along row 5, with bridges at columns 2 and 7
+  const straight = { bridges: [P(5, 2), P(5, 7)], water: Array.from({ length: 10 }, (_, c) => P(5, c)).filter((t) => ![2, 7].includes(t.col)) };
+  const wet = (enemies, player, ups) => { put(enemies, player, ups); rocks = []; level.river = straight; updateTarget(); render(); };
+  const canReach = (id, r, c) => includesTile(reachableTiles(id), P(r, c));
+  wet([["ogre", 4, 4]], [6, 4]); ok("the hero can't walk on water or through it", !canReach("player", 5, 4) && !canReach("player", 4, 3) && at(5, 4).classList.contains("water") && at(5, 4).disabled); ok("attacks cross water", !btn("quick").disabled);
+  wet([["ogre", 0, 0]], [6, 2]); ok("but bridges can be crossed", canReach("player", 5, 2) && canReach("player", 4, 2) && at(5, 2).classList.contains("bridge"));
+  wet(["ogre", "archer", "goblin", "healer", "crocodile", "dragon"].map((type, i) => [type, 4, [4, 5, 6, 8, 9, 3][i]]), [9, 9]); ok("only healers, crocodiles and dragons cross water", enemyIds().filter((id) => canReach(id, 5, position[id].col)).join() === "healer1,crocodile1,dragon1");
+  wet([["ogre", 4, 5]], [6, 5]); rnd(0.1); endTurnEl.click(); mine(); ok("an ogre heads for a bridge", health.player === 100 && !isWater(position.ogre1) && distance(position.ogre1, P(5, 7)) <= 1);
+  wet([["crocodile", 3, 5]], [6, 5]); ok("preview shows a bite from the water", includesTile(threatenedTiles("crocodile1"), P(6, 5))); rnd(0.1); endTurnEl.click(); mine(); ok("a crocodile bites from the water", sameTile(position.crocodile1, P(5, 5)) && health.player === 89);
+  wet([["ogre", 6, 4], ["archer", 0, 0]], [7, 4], ["knockback", "vampire"]); health.player = 50; clickAt(6, 4); rnd(0.1); btn("heavy").click(); step(); ok("knocked into the river: swept away, feeds vampire", !isAlive("ogre1") && health.player === 55 && runStats.kills === 1 && runStats.damageDealt === 54);
+  wet([["ogre", 6, 4]], [7, 4], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("sweeping away the last enemy clears the level", outcome === "cleared");
+  wet([["crocodile", 6, 4]], [7, 4], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("swimmers are only pushed", sameTile(position.crocodile1, P(3, 4)) && health.crocodile1 === 12);
+  wet([["ogre", 6, 2]], [7, 2], ["knockback"]); rnd(0.1); btn("heavy").click(); step(); ok("pushed along a bridge", sameTile(position.ogre1, P(3, 2)) && health.ogre1 === 30);
+  wet([["ogre", 6, 4], ["crocodile", 5, 4]], [7, 4], ["knockback"]); clickAt(6, 4); rnd(0.1); btn("heavy").click(); step(); ok("slams into a swimmer instead", sameTile(position.ogre1, P(6, 4)) && health.ogre1 === 18);
+  wet([["ogre", 4, 4]], [7, 4], ["leap"]); ok("leap crosses water, and does not land in it", !btn("leap").disabled && !isWater(landingTile("ogre1")) && landingTile("ogre1").row < 5);
+  wet([["dragon", 0, 9]], [7, 4]); endTurnEl.click(); mine(); ok("water does not burn", fire.tiles.length > 0 && !fire.tiles.some(isWater)); fire = null; scorched = [P(6, 4)]; turn = "dragon1"; round = 1; position.player = P(9, 9); markTilesToBurn(); turn = "player"; round = 30; let spreads = false; for (let k = 0; k < 40; k++) { turn = "dragon1"; markTilesToBurn(); spreads ||= includesTile(fire.tiles, P(4, 4)); turn = "player"; } ok("and stops the fire", !spreads);
+  let gaps = 0; for (let k = 0; k < 400; k++) { pending = []; own(); health = { player: 100 }; startLevel(6); const { water, bridges } = level.river; rocks = []; level.river = { water: [...water, ...bridges], bridges: [] }; if (bridges.length !== 2 || Math.abs(bridges[0].col - bridges[1].col) < 4 || walkableTiles(P(9, 4)).some((t) => t.row < 3) || water.some((t) => t.row < 3 || t.row > 6)) gaps++; } ok("rivers have two bridges and no gaps", gaps === 0);
+  levelIndex = 4; own(); let early = 0, late = 0; for (let k = 0; k < 200; k++) { levelIndex = 4; if (pickUpgradeChoices().includes("knockback")) early++; levelIndex = 5; if (pickUpgradeChoices().includes("knockback")) late++; } ok("knockback comes with the rivers", early === 0 && late > 50);
+  introduceEnemies = realIntro; localStorage.clear(); writeSaved(MET_KEY, ["ogre", "archer", "goblin", "dragon"]); pending = []; startRun(); const chapter2 = []; for (let i = 6; i < 9; i++) { startLevel(i); chapter2.push(popupEl.open ? E$("popup-title").textContent + ":" + names() : "-"); if (popupEl.open) shut(); } ok(`chapter 2 brings one new thing at a time: ${chapter2}`, chapter2.join() === "New terrain:🌊River,New enemy:🐊Crocodile,New enemy:🧚Healer"); introduceEnemies = () => {};
+  was = snap(); const riverWas = JSON.stringify(level); forget(); level = undefined; ok("the river is saved", resumeRun() && snap() === was && JSON.stringify(level) === riverWas && level.river.bridges.length === 2);
   localStorage.clear(); records = loadRecords(); settings = loadSettings();
 
   // previews never miss a real threat, for every enemy type

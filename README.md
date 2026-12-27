@@ -15,11 +15,13 @@ On a touch screen, tap a blue tile once to preview it and again to move there. T
 
 Rocks block movement and attacks, and are placed at random each level. Tiles are counted horizontally and vertically, so a diagonal neighbour is 2 tiles away.
 
+From the second chapter on, some levels have a river. Water blocks movement but not attacks, so cross it at the bridges, or Leap over it. Crocodiles swim, and healers and dragons fly over it. Knock any other enemy into the water and it is swept away. Water doesn't burn, so a river also holds back a dragon's fire.
+
 In the game, stats are shown as emojis; the **Help** button at the top explains them. **Play tutorial** on the start page is a short practice run: two fights with step-by-step pop-ups, and an upgrade to choose in between. It does not affect your saved run or records.
 
 ## A run
 
-Every level is made at random, and a run goes on until you are defeated. The first levels bring in the enemies one at a time: ogres, then archers, goblins and healers. Groups get bigger as you go.
+Every level is made at random, and a run goes on until you are defeated. The first levels bring in the enemies one at a time: ogres, then archers and goblins. The second chapter adds rivers, then crocodiles, then healers. Groups get bigger as you go.
 
 Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and the upgrades you choose from are all ones that change how you play (Vampire, Knockback, Cleave and Leap), while you have levels of them left to get. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
 
@@ -30,10 +32,11 @@ The first time you meet each kind of enemy, a pop-up explains what it does.
 - **Ogre:** walks up to you and hits hard, but can miss.
 - **Archer:** shoots from as far away as it can.
 - **Goblin:** fast, but falls to a single hit at first.
+- **Crocodile:** swims as fast as it walks, and bites from the water.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
-- **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (10 damage on each dragon turn you are standing on one). The fire also spreads, so you can dodge at first but run out of room if you take too long.
+- **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (20 damage on each dragon turn you are standing on one). The fire also spreads, faster every round, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times.
+Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Knockback is offered once you have defeated the first dragon. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times.
 
 Defeating a dragon also unlocks the next chapter as a checkpoint. A new run can start from any chapter you have unlocked: you first choose the upgrades for the levels you skip, one after another, and then begin the chapter with full health. If you are defeated, you can retry the chapter you got to in the same way.
 

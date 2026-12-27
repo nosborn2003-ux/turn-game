@@ -19,7 +19,8 @@ const HERO = {
   },
 };
 
-// `about` is shown the first time the player meets each type in a run.
+// `about` is shown the first time the player meets each type in a run. Those that
+// swim or fly can cross water.
 const ENEMY_TYPES = {
   ogre: {
     name: "Ogre",
@@ -60,12 +61,13 @@ const ENEMY_TYPES = {
   },
   healer: {
     name: "Healer",
-    about: "Heals hurt allies, and attacks when there are none in reach. Defeat it first, or it will undo your work.",
+    about: "Heals hurt allies, and attacks when there are none in reach. It flies over water. Defeat it first, or it will undo your work.",
     sprite: "🧚",
     color: "#7ff0d0",
     maxHealth: 24,
     attack: 4,
     moveRange: 3,
+    flies: true,
     keepsDistance: true,
     // Used instead of attacking whenever a hurt ally is in range.
     heal: { name: "Mend", amount: 6, range: 3, color: "#7ff0d0", size: 14 },
@@ -73,23 +75,45 @@ const ENEMY_TYPES = {
       spark: { name: "Spark", multiplier: 1, hitChance: 0.8, range: 4, color: "#7ff0d0", size: 10 },
     },
   },
+  crocodile: {
+    name: "Crocodile",
+    about: "Swims as fast as it walks, so the river won't keep you safe from it. It only bites what's next to it, but it can do that from the water.",
+    sprite: "🐊",
+    color: "#a5c95a",
+    maxHealth: 36,
+    attack: 11,
+    moveRange: 4,
+    swims: true,
+    attacks: {
+      bite: { name: "Snap", multiplier: 1, hitChance: 0.8, range: 1, color: "#a5c95a", size: 16 },
+    },
+  },
   dragon: {
     name: "Dragon",
-    about: "Sets the ground around you on fire. Get off the 🔥 tiles before its next turn. Burned ground ♨️ keeps hurting you, so win before you run out of safe tiles.",
+    about: "Sets the ground around you on fire. Get off the 🔥 tiles before its next turn. Burned ground ♨️ keeps hurting you and spreads faster and faster, so win before you run out of safe tiles.",
     sprite: "🐲",
     color: "#ffb03b",
     isBoss: true,
+    flies: true,
     maxHealth: 100,
     attack: 15,
     moveRange: 2,
     // Each turn it marks the ground around the hero, plus `spread` tiles next to
-    // scorched ground. They burn at the start of its next turn and stay scorched,
-    // so the hero can always dodge at first but runs out of room in a long fight.
-    fire: { name: "Fire Blast", damage: 30, scorchDamage: 10, radius: 2, spread: 4 },
+    // scorched ground, and `spreadGrowth` more each round. They burn at the start
+    // of its next turn and stay scorched, so the hero can always dodge at first
+    // but runs out of room in a long fight.
+    fire: { name: "Fire Blast", damage: 30, scorchDamage: 20, radius: 2, spread: 4, spreadGrowth: 2 },
     attacks: {
       bite: { name: "Bite", multiplier: 1, hitChance: 0.8, range: 1, color: "#ffb03b", size: 18 },
     },
   },
+};
+
+// Shown with the new enemies, the first time there is a river.
+const RIVER = {
+  name: "River",
+  about: "It blocks walking but not attacks, so shoot across it or use the bridges. Some enemies can swim or fly over it. The others are swept away if you knock them in!",
+  sprite: "🌊",
 };
 
 // The practice run. Its rocks and upgrade choices are fixed, so that they fit the
@@ -140,8 +164,12 @@ const RUN = {
     ogre: { cost: 5, max: 2, from: 1 },
     archer: { cost: 3, max: 4, from: 2 },
     goblin: { cost: 2, max: 6, from: 3 },
-    healer: { cost: 3, max: 1, from: 4 },
+    crocodile: { cost: 4, max: 2, from: 8 },
+    healer: { cost: 3, max: 1, from: 9 },
   },
+  // Every level of the second chapter has a river, and some of the later ones.
+  // It winds across the board between these rows, and leaves room for fewer rocks.
+  river: { from: 7, alwaysUntil: 12, chance: 0.5, topRow: 3, bottomRow: 6, bridges: 2, rocks: 5 },
   // Its fire already makes long fights hard, so it grows more slowly.
   boss: { type: "dragon", cost: 7, growthShare: 0.3 },
   steadyLevels: 6, // before enemies start to grow
@@ -166,7 +194,8 @@ const UPGRADE_CHOICES = 3;
 //
 // Those with a list of `levels` can be picked once per level, and the others any
 // number of times. `apply` changes the hero for the rest of the run, and is
-// called once for each level owned, from 1 up.
+// called once for each level owned, from 1 up. Those with `from` are offered from
+// just before that level on.
 const UPGRADES = {
   blade: {
     icon: "⚔️",
@@ -218,6 +247,7 @@ const UPGRADES = {
       "Pushes 5 tiles; hitting something does twice your ⚔️",
     ],
     special: true,
+    from: 7, // when there are rivers to push enemies into
     apply: (hero, level) => (hero.attacks.heavy.push = { tiles: 2 + level, slamMultiplier: 0.5 + level / 2 }),
   },
   cleave: {

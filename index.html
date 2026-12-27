@@ -57,6 +57,8 @@
     .tile.low-health::after { background: linear-gradient(to right, #ff5c4f calc(var(--health) * 100%), #000 0); }
     .tile:disabled { opacity: 1; }
     .tile.rock { background: #6b7280; border-radius: 40% 45% 30% 35%; }
+    .tile.water { background: #0f4a5c; }
+    .tile.bridge { background: #7d5c3a; }
     .tile:hover:enabled { background: #3a4559; }
     .tile.reachable { background: #3c6496; }
     .tile.scorched { background: #4a2a26; }
@@ -70,6 +72,9 @@
     .tile.reachable.in-range { box-shadow: inset 0 0 0 2px #5b8bc7; }
     .tile.reachable:hover:enabled, .tile.reachable:focus-visible { background: #5b8bc7; }
     .tile.tapped { background: #5b8bc7; box-shadow: inset 0 0 0 2px #fff; }
+    /* Waves and planks stay visible over the colours above. */
+    .tile.tile.tile.water { background-image: radial-gradient(circle at 50% 120%, transparent 52%, rgb(255 255 255 / 22%) 54% 62%, transparent 64%); background-size: 50% 33.4%; }
+    .tile.tile.tile.bridge { background-image: repeating-linear-gradient(to right, rgb(0 0 0 / 40%) 0 2px, transparent 2px 25%); }
     .tile.active { box-shadow: inset 0 0 0 2px #f2c14e; }
     .tile.target { box-shadow: inset 0 0 0 3px #ff6b5e; }
     .tile.boss, .walker.boss { font-size: 2.1rem; }
@@ -353,7 +358,7 @@
         <li>Each turn you can move once, then attack. Your turn ends when you attack, or when you move and have nothing in reach.</li>
         <li>Blue tiles are where you can move. Point at one, or tap it, to see in red what you could attack from there.</li>
         <li>Point at an enemy, or tap it, to see in orange where it could attack next turn. A dragon's fire is marked 🔥 instead.</li>
-        <li>Rocks block movement and attacks, so use them as cover.</li>
+        <li>Rocks block movement and attacks, so use them as cover. Rivers only block movement: cross them at the bridges.</li>
         <li>Clear a level to heal a little and choose an upgrade. Defeating a dragon heals you fully.</li>
         <li>Defeating a dragon also unlocks the next chapter. You can start a run from any chapter you have unlocked, and first choose the upgrades for the levels you skip.</li>
       </ul>

@@ -109,7 +109,7 @@ let ownedUpgrades; // ids, in the order they were picked, repeated for each leve
 let levelIndex; // while drafting, the level whose upgrade is being chosen
 let startIndex = 0; // the level the run started from, the first of a chapter
 let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
-let level; // the current one: { name, hint, enemies }, and for the tutorial { rocks, upgrades }
+let level; // the current one: { name, hint, enemies, river }, and for the tutorial { rocks, upgrades }
 let isTutorial = false; // the tutorial is a practice run, which is never saved
 let hint; // the current step, a key of HINTS
 let shownHints; // the steps whose pop-up has been shown
@@ -346,16 +346,18 @@ function resetLevel() {
   hasLooked = false;
 }
 
-// Explains the level's enemies that the player has not met before, once per
-// browser. The tutorial has its own hints instead.
+// Explains the enemies, and the river, that the player has not met before, once
+// per browser. The tutorial has its own hints instead.
 function introduceEnemies() {
   const types = newEnemyTypes();
   if (types.length === 0) return;
   const rows = types.flatMap((type) => {
-    const { sprite, name, about } = ENEMY_TYPES[type];
+    const { sprite, name, about } = type === "river" ? RIVER : ENEMY_TYPES[type];
     return [createElement("dt", "", createElement("span", "icon", sprite), name), createElement("dd", "", about)];
   });
-  showPopup(types.length === 1 ? "New enemy" : "New enemies", [createElement("dl", "", ...rows)], "Got it");
+  let title = types.length === 1 ? "New enemy" : "New enemies";
+  if (types.includes("river")) title = types.length === 1 ? "New terrain" : "New in this level";
+  showPopup(title, [createElement("dl", "", ...rows)], "Got it");
 }
 
 function showPopup(title, content, buttonText) {
@@ -368,7 +370,8 @@ function showPopup(title, content, buttonText) {
 function newEnemyTypes() {
   if (isTutorial) return [];
   const met = metEnemyTypes();
-  return [...new Set(level.enemies.map(({ type }) => type))].filter((type) => !met.includes(type));
+  const present = [...(level.river ? ["river"] : []), ...level.enemies.map(({ type }) => type)];
+  return [...new Set(present)].filter((type) => !met.includes(type));
 }
 
 function metEnemyTypes() {
@@ -421,7 +424,10 @@ function showChapterDone() {
 
 function pickUpgradeChoices() {
   if (level.upgrades) return level.upgrades;
-  const available = shuffled(Object.keys(UPGRADES)).filter((id) => upgradeLevel(id) < maxUpgradeLevel(id));
+  const nextLevel = levelIndex + 2;
+  const available = shuffled(Object.keys(UPGRADES)).filter(
+    (id) => upgradeLevel(id) < maxUpgradeLevel(id) && (UPGRADES[id].from ?? 1) <= nextLevel
+  );
   const special = available.filter((id) => UPGRADES[id].special);
   const guaranteed = isChapterEnd(levelIndex) ? special : special.slice(0, 1);
   const choices = [...guaranteed, ...available.filter((id) => !guaranteed.includes(id))];
@@ -495,11 +501,41 @@ function generateLevel(index) {
     advice = `Enemies have up to ${percent(RUN.healthGrowth)} more health and ${percent(RUN.attackGrowth)} more attack.`;
   }
   if (isChapterEnd(index)) advice = "Dodge the fire, and win before you run out of ground.";
+  const { from, alwaysUntil, chance } = RUN.river;
+  const hasRiver = number >= from && (number <= alwaysUntil || Math.random() < chance);
   return {
     name: describeEnemies(enemies.map(({ type }) => type)),
     hint: advice,
     enemies,
+    river: hasRiver ? generateRiver() : null,
   };
+}
+
+// A river from the left edge to the right one, as { water, bridges }. Wherever it
+// moves up or down a row, both rows have water, so that it has no gaps.
+function generateRiver() {
+  const { topRow, bottomRow, bridges: bridgeCount } = RUN.river;
+  while (true) {
+    const water = [];
+    const crossings = []; // where a bridge would have land on both sides
+    let row = topRow + Math.floor(Math.random() * (bottomRow - topRow + 1));
+    for (let col = 0; col < GRID_SIZE; col++) {
+      const step = col > 0 && Math.random() < 0.4 ? shuffled([-1, 1])[0] : 0;
+      const next = Math.min(bottomRow, Math.max(topRow, row + step));
+      water.push({ row, col });
+      if (next === row) crossings.push({ row, col });
+      else water.push({ row: next, col });
+      row = next;
+    }
+    const bridges = [];
+    for (const tile of shuffled(crossings)) {
+      const isApart = bridges.every((other) => Math.abs(other.col - tile.col) >= 4);
+      if (isApart && bridges.length < bridgeCount) bridges.push(tile);
+    }
+    if (bridges.length === bridgeCount) {
+      return { water: water.filter((tile) => !includesTile(bridges, tile)), bridges };
+    }
+  }
 }
 
 // Roughly how much damage the enemies would do if the hero stood among them and
@@ -776,6 +812,19 @@ function isRock(tile) {
   return includesTile(rocks, tile);
 }
 
+function isWater(tile) {
+  return includesTile(level.river?.water ?? [], tile);
+}
+
+function isBridge(tile) {
+  return includesTile(level.river?.bridges ?? [], tile);
+}
+
+function canCrossWater(fighterId) {
+  const { swims, flies } = fighters[fighterId];
+  return Boolean(swims || flies);
+}
+
 function livingFighterAt(tile) {
   return Object.keys(fighters).find((id) => isAlive(id) && sameTile(position[id], tile));
 }
@@ -806,12 +855,13 @@ function hasClearShot(from, to) {
 // Every tile that can be walked to from `start`, nearest first, with the
 // number of steps it takes and the tile walked from (`previous`). Rocks and
 // the `blocked` tiles are in the way.
-function walkableTiles(start, maxSteps = Infinity, blocked = []) {
+function walkableTiles(start, maxSteps = Infinity, blocked = [], crossesWater = false) {
   const found = [{ ...start, steps: 0, previous: null }];
   for (const current of found) {
     if (current.steps === maxSteps) break;
     for (const tile of neighbours(current)) {
-      if (!isRock(tile) && !includesTile(blocked, tile) && !includesTile(found, tile)) {
+      const isOpen = !isRock(tile) && (crossesWater || !isWater(tile));
+      if (isOpen && !includesTile(blocked, tile) && !includesTile(found, tile)) {
         found.push({ ...tile, steps: current.steps + 1, previous: current });
       }
     }
@@ -819,16 +869,19 @@ function walkableTiles(start, maxSteps = Infinity, blocked = []) {
   return found;
 }
 
-// Picks random tiles for the rocks, leaving space around each fighter's start
-// and making sure no part of the grid is walled off.
+// Picks random tiles for the rocks, leaving space around each fighter's start and
+// the bridges, and making sure no part of the grid is walled off.
 function generateRocks() {
   const starts = Object.values(position);
-  const free = allTiles().filter((tile) => starts.every((start) => distance(start, tile) > 1));
-  const openTiles = GRID_SIZE * GRID_SIZE - ROCK_COUNT;
+  const { water, bridges } = level.river ?? { water: [], bridges: [] };
+  const keepClear = [...starts, ...bridges];
+  const free = allTiles().filter((tile) => !isWater(tile) && keepClear.every((other) => distance(other, tile) > 1));
+  const count = level.river ? RUN.river.rocks : ROCK_COUNT;
+  const openTiles = GRID_SIZE * GRID_SIZE - count - water.length;
 
   rocks = []; // so that the last level's rocks do not get in the way
   while (true) {
-    const picked = shuffled(free).slice(0, ROCK_COUNT);
+    const picked = shuffled(free).slice(0, count);
     if (walkableTiles(starts[0], Infinity, picked).length === openTiles) return picked;
   }
 }
@@ -837,7 +890,7 @@ function generateRocks() {
 function reachableTiles(fighterId) {
   const others = Object.keys(fighters).filter((id) => id !== fighterId && isAlive(id));
   const blocked = others.map((id) => position[id]);
-  return walkableTiles(position[fighterId], fighters[fighterId].moveRange, blocked);
+  return walkableTiles(position[fighterId], fighters[fighterId].moveRange, blocked, canCrossWater(fighterId));
 }
 
 // ---- Attacks ----
@@ -872,7 +925,7 @@ function playerAttacksOn(enemyId) {
 
 // The tile next to the enemy that the player lands on when leaping at it.
 function landingTile(enemyId) {
-  const isFree = (tile) => !isRock(tile) && [undefined, "player"].includes(livingFighterAt(tile));
+  const isFree = (tile) => !isRock(tile) && !isWater(tile) && [undefined, "player"].includes(livingFighterAt(tile));
   return neighbours(position[enemyId])
     .filter(isFree)
     .sort((a, b) => distance(a, position.player) - distance(b, position.player))[0];
@@ -880,7 +933,7 @@ function landingTile(enemyId) {
 
 // Tiles the enemy could attack on its next turn, wherever the others go.
 function threatenedTiles(enemyId) {
-  const stops = walkableTiles(position[enemyId], fighters[enemyId].moveRange);
+  const stops = walkableTiles(position[enemyId], fighters[enemyId].moveRange, [], canCrossWater(enemyId));
   return allTiles().filter((tile) => stops.some((stop) => attacksReaching(enemyId, stop, tile).length > 0));
 }
 
@@ -954,12 +1007,14 @@ function healFighter(fighterId, amount) {
 }
 
 // Pushes fighters straight away from the attacker. Those stopped early by a
-// rock, the edge or another fighter are slammed into it, which hurts.
+// rock, the edge or another fighter are slammed into it, which hurts. Those that
+// end up in water they can't cross are swept away.
 function pushBack(attackerId, { tiles, slamMultiplier }, victimIds, onDone) {
   const slamDamage = Math.round(fighters[attackerId].attack * slamMultiplier);
   const from = position[attackerId];
   const moves = [];
   const slammedIds = [];
+  const sweptIds = [];
   for (const id of victimIds) {
     const rowStep = Math.sign(position[id].row - from.row);
     const colStep = Math.sign(position[id].col - from.col);
@@ -972,6 +1027,10 @@ function pushBack(attackerId, { tiles, slamMultiplier }, victimIds, onDone) {
         break;
       }
       path.push(next);
+      if (isWater(next) && !canCrossWater(id)) {
+        sweptIds.push(id);
+        break;
+      }
     }
     moves.push({ id, path });
     log(`${fighters[id].name} is knocked back.`);
@@ -982,6 +1041,11 @@ function pushBack(attackerId, { tiles, slamMultiplier }, victimIds, onDone) {
       log(`${fighters[id].name} slams into something for ${slamDamage} damage.`);
       damageFighter(id, slamDamage);
       if (!isAlive(id)) healFighter(attackerId, fighters[attackerId].healOnKill ?? 0);
+    }
+    for (const id of sweptIds) {
+      log(`${fighters[id].name} is swept away by the river.`);
+      damageFighter(id, health[id]);
+      healFighter(attackerId, fighters[attackerId].healOnKill ?? 0);
     }
     if (!checkLevelOver()) onDone();
   });
@@ -1125,8 +1189,8 @@ function chooseEnemyTile(enemyId) {
     return usefulTiles.find((tile) => distance(tile, position.player) === farthest);
   }
 
-  // Out of reach: get as close as possible to the player, on foot.
-  const walks = walkableTiles(position.player);
+  // Out of reach: get as close as possible to the player, by the way it can go.
+  const walks = walkableTiles(position.player, Infinity, [], canCrossWater(enemyId));
   const stepsLeft = (tile) => walks.find((other) => sameTile(other, tile)).steps;
   const shortest = Math.min(...tiles.map(stepsLeft));
   return tiles.find((tile) => stepsLeft(tile) === shortest);
@@ -1157,10 +1221,10 @@ function performHeal(healerId, patientId, onDone) {
 }
 
 // Marks the ground around the hero, and some tiles at the edge of the scorched
-// ground so that it spreads.
+// ground so that it spreads. Water does not burn, which makes a river a firebreak.
 function markTilesToBurn() {
   const { name, fire: blast } = fighters[turn];
-  const open = allTiles().filter((tile) => !isRock(tile));
+  const open = allTiles().filter((tile) => !isRock(tile) && !isWater(tile));
   const around = open.filter((tile) => distance(tile, position.player) <= blast.radius);
   const edge = open.filter(
     (tile) =>
@@ -1168,7 +1232,8 @@ function markTilesToBurn() {
       !includesTile(scorched, tile) &&
       scorched.some((other) => distance(other, tile) === 1)
   );
-  fire = { ownerId: turn, tiles: [...around, ...shuffled(edge).slice(0, blast.spread)] };
+  const spread = blast.spread + blast.spreadGrowth * (round - 1);
+  fire = { ownerId: turn, tiles: [...around, ...shuffled(edge).slice(0, spread)] };
   log(`${name} breathes in. The 🔥 tiles will burn on its next turn!`);
 }
 
@@ -1486,6 +1551,8 @@ function renderBoard() {
     if (occupant) label += `, ${fighters[occupant].name}`;
     if (isEnemy) label += occupant === targetId ? ", current target" : ", select as target";
     if (isRock(tile)) label += ", rock";
+    if (isWater(tile)) label += ", water";
+    if (isBridge(tile)) label += ", bridge";
     if (isBurning) label += ", about to burn";
     if (isScorched) label += ", scorched";
     if (isReachable) label += ", move here";
@@ -1504,6 +1571,8 @@ function renderBoard() {
     tileEl.classList.toggle("has-health", hasBar);
     tileEl.classList.toggle("low-health", hasBar && share <= 0.3);
     tileEl.classList.toggle("rock", isRock(tile));
+    tileEl.classList.toggle("water", isWater(tile));
+    tileEl.classList.toggle("bridge", isBridge(tile));
     tileEl.classList.toggle("burning", isBurning);
     tileEl.classList.toggle("scorched", isScorched);
     tileEl.classList.toggle("reachable", isReachable);
