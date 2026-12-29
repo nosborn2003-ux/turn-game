@@ -75,6 +75,7 @@ The user made these choices. Keep to them unless asked.
 
 - **Delays:** use `later()` in game code, never `setTimeout`. It cancels what was due when a run is restarted or left. Without it, an old enemy turn carries on into the new run.
 - **Saved runs:** a run is saved at the start of each player turn and after each level. If a change makes old saves wrong, raise `RUN_VERSION`. When adding state that must survive a reload, add it to both `saveRun` and `resumeRun`.
+- **Cached files:** phones keep old files for a while, and a new page with an old `game.js` crashes at startup (dead buttons, and a "Continue run" with no run). After changing `config.js` or `game.js`, raise both `?v=` numbers in `index.html`.
 - **Startup order:** saved data is read while `game.js` loads, so the constants it uses must be defined above that. `readSaved` catches errors, so a mistake here silently loses data. Only a real reload shows it.
 - **Upgrades:** `buildHero` rebuilds the hero from `ownedUpgrades`, so all of an upgrade's effects belong in `apply`, which is called once per level owned.
 - **New enemy types:** give them an `about` text, and an entry in `RUN.enemies` with their cost and first level.

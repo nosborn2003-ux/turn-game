@@ -22,7 +22,7 @@ SETUP='<script>let pending = []; window.setTimeout = (f) => { pending.push(f); }
 make_page() { # name, scripts...
   local name=$1 tags=""; shift
   for script in "$@"; do tags="$tags<script src=\"$script.js\"></script>"; done
-  sed -e "s#<script src=\"config.js\">#$SETUP&#" -e "s#</body>#$tags</body>#" "$ROOT/index.html" > "$WORK/$name.html"
+  sed -e "s#<script src=\"config.js[^>]*>#$SETUP&#" -e "s#</body>#$tags</body>#" "$ROOT/index.html" > "$WORK/$name.html"
 }
 make_page rules rules
 make_page run player sim-run
