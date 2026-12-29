@@ -17,7 +17,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK" 2>/dev/null' EXIT
 URL="file:///$(cygpath -m "$WORK")"
 
-cp "$ROOT"/{config,sound,game}.js "$ROOT"/tests/*.js "$WORK/"
+cp "$ROOT"/{config,game}.js "$ROOT"/tests/*.js "$WORK/"
 SETUP='<script>let pending = []; window.setTimeout = (f) => { pending.push(f); }; window.onerror = (m) => { document.body.append("ERR " + m); };</script>'
 make_page() { # name, scripts...
   local name=$1 tags=""; shift

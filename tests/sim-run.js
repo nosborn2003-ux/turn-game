@@ -21,7 +21,7 @@ let unwonAtFullHealth = 0;
 function countSafeTiles() {
   if (levelIndex !== RUN.chapterLength - 1 || !isAlive("dragon1")) return;
   const entry = (trapped[round] ??= { turns: 0, noSafeTile: 0 });
-  const unsafe = [...(fire?.tiles ?? []), ...scorched];
+  const unsafe = fire;
   entry.turns++;
   if (reachableTiles("player").every((tile) => includesTile(unsafe, tile))) entry.noSafeTile++;
 }
@@ -68,7 +68,7 @@ while (games < Number(gameCount) && secondsSpent() < PLAY_SECONDS) {
       if (replayed < MAX_REPLAYED && secondsSpent() < PLAY_SECONDS - 2) {
         replayed++;
         if (!canBeWon(start)) {
-          unwon.push(`${start.index + 1} (${start.savedLevel.name}, at ${percent(start.startHealth, fullHealth)} health)`);
+          unwon.push(`${start.index + 1} (${Object.values(start.savedLevel.enemies).map(({ type }) => type).join(" ")}, at ${percent(start.startHealth, fullHealth)} health)`);
           if (!canBeWon({ ...start, startHealth: fullHealth })) unwonAtFullHealth++;
         }
       }

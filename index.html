@@ -45,6 +45,8 @@
       background: #2a3342;
       border-radius: 4px;
     }
+    .tile .sprite { display: block; }
+    .tile.lunging { z-index: 1; overflow: visible; }
     .tile.has-health { position: relative; }
     .tile.has-health::after {
       content: "";
@@ -61,8 +63,6 @@
     .tile.bridge { background: #7d5c3a; }
     .tile:hover:enabled { background: #3a4559; }
     .tile.reachable { background: #3c6496; }
-    .tile.scorched { background: #4a2a26; }
-    .tile.reachable.scorched { background: #4a5a80; }
     .tile.burning { background: #8a4a1c; }
     .tile.reachable.burning { background: #3c6496; }
     .tile.in-range { background: #7c3540; }
@@ -82,65 +82,33 @@
 
     #effects { position: absolute; inset: 0; pointer-events: none; }
     #effects div { position: absolute; }
-    .projectile {
-      background: currentColor;
-      border-radius: 50%;
-      box-shadow: 0 0 12px 4px currentColor;
-    }
+    .fireball, .arrow, .spark { display: grid; place-items: center; }
+    .fireball::before { content: ""; width: 38%; height: 38%; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 10px 5px #ff8a2b, -9px 0 12px 3px #ff4d1acc, -18px 0 12px 0 #ff4d1a77; }
+    .arrow::before { content: ""; width: 75%; height: 3px; border-radius: 2px; background: linear-gradient(to right, #fff 25%, #c89b62 25%); }
+    .arrow::after { content: ""; position: absolute; right: 4%; border: 5px solid transparent; border-left: 8px solid #e8edf2; border-right: 0; }
+    .spark::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #7ff0d0; box-shadow: 0 0 12px 4px #7ff0d0; }
+    .slash { box-sizing: border-box; border-radius: 50%; border: 4px solid transparent; border-right-color: #fff; filter: drop-shadow(0 0 4px #ffd56e); }
     .walker { font-size: 1.5rem; line-height: 1; }
     .flame { font-size: 1.5rem; line-height: 1; }
     .floating-text { font-weight: 700; text-shadow: 0 0 4px #000, 0 0 4px #000; white-space: nowrap; }
 
-    /* Match the battle column's height; the log scrolls instead of stretching it. */
-    .side, #enemy-cards { display: flex; flex-direction: column; gap: 12px; }
-    .side { height: 0; min-height: 100%; }
+    .side { display: flex; flex-direction: column; gap: 12px; }
     .fighter {
       padding: 10px 14px;
       background: #2a3342;
       border: 2px solid transparent;
       border-radius: 10px;
     }
-    .fighter:has(.unit.active) { border-color: #f2c14e; }
-    .fighter:has(.unit.target) { border-color: #ff6b5e; }
+    .fighter.active { border-color: #f2c14e; }
+    #target-card { border-color: #ff6b5e; }
     .fighter header { display: flex; justify-content: space-between; align-items: center; }
     .fighter h2 { margin: 0; font-size: 1.1rem; }
     .fighter p { margin: 0; font-size: 0.85rem; }
     .unit { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 0.85rem; }
-    .unit.defeated { opacity: 0.35; }
-    .unit .label:empty { display: none; }
-    .unit.active .label { color: #f2c14e; font-weight: 700; }
-    .unit.target .label { color: #ff6b5e; font-weight: 700; }
     .unit .health { min-width: 86px; text-align: right; }
     .bar { flex: 1; height: 12px; overflow: hidden; background: #151a23; border-radius: 6px; }
     .bar div { height: 100%; background: #58b368; transition: width 0.3s; }
     .bar div.low { background: #e05a4f; }
-    #log {
-      flex: 1;
-      min-height: 100px;
-      margin: 0;
-      padding: 10px;
-      overflow-y: auto;
-      list-style: none;
-      background: #151a23;
-      border-radius: 8px;
-    }
-    #log ul { margin: 0; padding: 0; list-style: none; }
-    #log .turn {
-      margin-bottom: 10px;
-      padding: 6px 10px;
-      background: #222a37;
-      border-left: 4px solid var(--turn-color);
-      border-radius: 4px;
-    }
-    #log h3 {
-      display: flex;
-      justify-content: space-between;
-      margin: 0 0 2px;
-      font-size: 0.9rem;
-      color: var(--turn-color);
-    }
-    #log h3 small { font-weight: 400; color: #9aa5b5; }
-    #log ul li { padding: 2px 0; font-size: 0.9rem; }
 
     .stats { display: flex; gap: 14px; }
     .stat { white-space: nowrap; }
@@ -165,7 +133,6 @@
     #tutorial p { margin: 0; }
     #leave-tutorial { padding: 4px 0 0; font-size: 0.8rem; color: #b9d2ff; background: none; text-decoration: underline; }
     #leave-tutorial:hover:enabled { background: none; }
-    #target-card { display: none; }
     #summary {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -176,11 +143,8 @@
       border-radius: 10px;
       font-size: 0.9rem;
     }
-    #summary dt, .panel .summary dt { font-weight: 400; color: #9aa5b5; }
-    #summary dd, .panel .summary dd { margin: 0; font-weight: 600; }
-    .panel .summary { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; font-size: 0.9rem; }
-    #popup .summary dt { display: block; font-size: inherit; }
-    #popup .summary dd { margin: 0; }
+    #summary dt { font-weight: 400; color: #9aa5b5; }
+    #summary dd { margin: 0; font-weight: 600; }
     #status { min-height: 1.5em; margin: 12px 0; text-align: center; font-weight: 600; }
     #attacks, #upgrades { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
     button {
@@ -200,6 +164,10 @@
     #attacks .problem { display: block; min-height: 1.4em; margin-top: 2px; font-weight: 400; }
     /* They replace the attack buttons, so ignore clicks meant for those. */
     #upgrades button { display: flex; flex-direction: column; align-items: center; gap: 4px; animation: appear 0.7s; }
+    #upgrades .common { background: #cdd5e0; }
+    #upgrades .rare { background: #7fb2ff; }
+    #upgrades .epic { background: #cf9bff; }
+    #upgrades button:hover:enabled { filter: brightness(1.12); }
     @keyframes appear {
       0% { opacity: 0; pointer-events: none; }
       99% { opacity: 1; pointer-events: none; }
@@ -211,19 +179,15 @@
     #end-turn { color: #eef1f5; background: #3a4559; }
     #end-turn:hover:enabled { background: #4a5870; }
 
-    #key-button, #menu-button { padding: 4px 12px; font-size: 0.85rem; }
-    button.quiet, #key-button, #menu-button { color: #eef1f5; background: #3a4559; }
-    button.quiet:hover:enabled, #key-button:hover:enabled, #menu-button:hover:enabled { background: #4a5870; }
+    #menu-button { padding: 4px 12px; font-size: 0.85rem; }
+    button.quiet, #menu-button { color: #eef1f5; background: #3a4559; }
+    button.quiet:hover:enabled, #menu-button:hover:enabled { background: #4a5870; }
     button small { display: block; font-weight: 400; }
 
     #home { display: grid; gap: 14px; max-width: 340px; margin: 0 auto; padding: 24px 0; text-align: center; }
     #home h1 { font-size: 1.8rem; }
     #home p { margin: 0; font-size: 0.9rem; color: #b6c0ce; }
     #home .logo { font-size: 4rem; line-height: 1; }
-    #home #replace-note { margin-top: -6px; }
-    #chapter-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; background: #2a3342; border-radius: 10px; }
-    select { padding: 8px 10px; font: inherit; font-weight: 600; color: #eef1f5; background: #3a4559; border: 0; border-radius: 8px; }
-    #home .settings { padding: 6px 14px; background: #2a3342; border-radius: 10px; }
     .panel {
       max-width: min(400px, 94vw);
       max-height: 90vh;
@@ -244,7 +208,6 @@
     .panel h2 { margin: 0 0 12px; font-size: 1.1rem; }
     .panel dt { font-weight: 600; }
     .panel dd { margin: 0 0 12px; font-size: 0.9rem; }
-    .panel ul { margin: 0 0 16px; padding-left: 18px; font-size: 0.9rem; }
     .panel li { margin-bottom: 6px; }
     .panel button { width: 100%; }
     .panel .quiet { margin-bottom: 8px; }
@@ -259,10 +222,8 @@
       body { padding: 2px 10px; }
       .title { flex-wrap: nowrap; gap: 10px; margin-bottom: 4px; }
       #home { padding: 10px 0; }
-      .title h1 { display: none; }
       #progress { flex: 1; font-size: 0.85rem; }
-      #key-button span { display: none; }
-      #key-button, #menu-button { padding: 4px 9px; }
+      #menu-button { padding: 4px 9px; }
       .layout { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; max-width: 440px; margin: 0 auto; }
       .battle, .side { display: contents; }
       .layout > * > * { grid-column: 1 / -1; order: 4; }
@@ -282,8 +243,8 @@
       #leave { margin: 0; }
 
       #tutorial { padding: 6px 10px; font-size: 0.85rem; }
-      #tutorial:not([hidden]) ~ #target-card { display: none; }
-      #target-card { display: block; min-height: 86px; padding: 5px 10px; border-color: #ff6b5e; }
+      .layout:has(#tutorial:not([hidden])) #target-card { display: none; }
+      #target-card { order: 3; min-height: 86px; padding: 5px 10px; }
       #target-card h2 { font-size: 0.95rem; }
       #target-card .detail { margin-top: 3px; padding-top: 3px; }
       #target-card .stats { font-size: 0.85rem; }
@@ -292,7 +253,6 @@
       #attacks .stats { gap: 0 8px; margin-top: 2px; font-size: 0.85rem; }
       #attacks .problem { margin-top: 0; }
       #summary { gap: 3px 14px; padding: 8px 12px; font-size: 0.85rem; }
-      #log { height: 200px; }
       .tile.boss, .walker.boss { font-size: 1.7rem; }
     }
     [hidden] { display: none !important; }
@@ -304,23 +264,14 @@
       <div class="logo" aria-hidden="true">🧙</div>
       <h1>Watch Your Step, Wizard</h1>
       <button id="continue">Continue run<small id="continue-details"></small></button>
-      <label id="chapter-row" hidden>Start from <select id="chapter"></select></label>
-      <button id="start">Start new run<small id="start-details"></small></button>
-      <p id="replace-note">This replaces the run you have in progress.</p>
-      <button id="start-tutorial">Play tutorial<small>Two short practice fights</small></button>
-      <div class="settings">
-        <label><input type="checkbox" data-setting="sound"> Sound effects</label>
-        <label><input type="checkbox" data-setting="fastEnemies"> Faster enemy turns</label>
-      </div>
-      <button class="quiet" popovertarget="stat-key">How to play</button>
+      <button id="start">Start new run</button>
+      <button id="start-tutorial">Play tutorial</button>
       <p id="records"></p>
     </section>
 
     <div id="game" hidden>
       <div class="title">
-        <h1>Watch Your Step, Wizard</h1>
         <span id="progress"></span>
-        <button id="key-button" popovertarget="stat-key" aria-label="Help">❔<span> Help</span></button>
         <button id="menu-button" popovertarget="menu" aria-label="Menu">⚙️</button>
       </div>
 
@@ -334,37 +285,20 @@
             <p id="tutorial-text" aria-live="polite"></p>
             <button id="leave-tutorial">Leave tutorial</button>
           </div>
-          <p id="status"></p>
-          <div id="target-card" class="fighter"></div>
+          <p id="status" role="status"></p>
           <div id="attacks"></div>
           <div id="upgrades" hidden></div>
           <dl id="summary" hidden></dl>
           <button id="end-turn">End turn</button>
-          <button id="restart" hidden></button>
+          <button id="restart" hidden>Try again</button>
           <button id="leave" class="quiet" hidden>Back to start page</button>
         </div>
 
         <div class="side">
-          <div id="enemy-cards"></div>
-          <ul id="log" aria-live="polite" aria-label="Battle log"></ul>
+          <div id="target-card" class="fighter"></div>
           <div id="player-card"></div>
         </div>
       </div>
-    </div>
-
-    <div id="stat-key" class="panel" popover>
-      <h2>How to play</h2>
-      <ul>
-        <li>Each turn you can move once, then attack. Your turn ends when you attack, or when you move and have nothing in reach.</li>
-        <li>Blue tiles are where you can move. Point at one, or tap it, to see in red what you could attack from there.</li>
-        <li>Point at an enemy, or tap it, to see in orange where it could attack next turn. A dragon's fire is marked 🔥 instead.</li>
-        <li>Rocks block movement and attacks, so use them as cover. Rivers only block movement: cross them at the bridges.</li>
-        <li>Clear a level to heal a little and choose an upgrade. Defeating a dragon heals you fully.</li>
-        <li>Defeating a dragon also unlocks the next chapter. You can start a run from any chapter you have unlocked, and first choose the upgrades for the levels you skip.</li>
-      </ul>
-      <h2>What the emojis mean</h2>
-      <dl id="stat-key-list"></dl>
-      <button popovertarget="stat-key" popovertargetaction="hide">Close</button>
     </div>
 
     <dialog id="popup" class="panel" aria-labelledby="popup-title">
@@ -374,18 +308,13 @@
     </dialog>
 
     <div id="menu" class="panel" popover>
-      <h2>Settings</h2>
-      <label><input type="checkbox" data-setting="sound"> Sound effects</label>
-      <label><input type="checkbox" data-setting="fastEnemies"> Faster enemy turns</label>
-      <h2>This run</h2>
-      <button id="restart-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Restart run<small id="restart-note"></small></button>
-      <button id="quit-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Quit to start page<small id="quit-note">You can continue this run later</small></button>
+      <button id="restart-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Restart</button>
+      <button id="quit-run" class="quiet" popovertarget="menu" popovertargetaction="hide">Quit</button>
       <button popovertarget="menu" popovertargetaction="hide">Close</button>
     </div>
   </main>
 
   <script src="config.js"></script>
-  <script src="sound.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

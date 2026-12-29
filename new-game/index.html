@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tactics game</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 8px; font-family: system-ui, sans-serif; background: #1d2430; color: #eef1f5; }
+    main { max-width: 440px; margin: 0 auto; }
+    section { display: grid; gap: 8px; }
+    button { font: inherit; color: inherit; touch-action: manipulation; }
+    #board { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; position: relative; isolation: isolate; }
+    .tile { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: #38414f; font-size: 1.3rem; line-height: 1; }
+    .tile.rock { background: #252b36; }
+    .tile.move { background: #3c6496; cursor: pointer; }
+    .tile.in-range { background: #7c3540; }
+    .tile.in-every-range { background: #b8404a; }
+    .tile.threat { background: #96602a; }
+    .tile.move.in-range, .tile.move.threat { box-shadow: inset 0 0 0 2px #5b8bc7; }
+    .tile.pointed { background: #5b8bc7; box-shadow: inset 0 0 0 2px #fff; }
+    .tile.target.target { box-shadow: inset 0 0 0 3px #ff6b5e; }
+    .tile.hit { background: #e05252; }
+    /* Above every tile, so that it stays in view while it slides across them. */
+    .piece { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none; }
+    .piece.defeated { opacity: 0; scale: 0.4; transition: opacity 0.35s, scale 0.35s; }
+    .piece b { position: absolute; right: 1px; bottom: 1px; padding: 0 2px; border-radius: 3px; background: #000b; font-size: 0.65rem; line-height: 1.2; }
+    .effect { position: absolute; z-index: 2; display: grid; place-items: center; pointer-events: none; }
+    .damage { color: #fff; font-weight: 800; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+    .fireball::before { content: ""; width: 38%; height: 38%; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 10px 5px #ff8a2b, -9px 0 12px 3px #ff4d1acc, -18px 0 12px 0 #ff4d1a77; }
+    .arrow::before { content: ""; width: 75%; height: 3px; border-radius: 2px; background: linear-gradient(to right, #fff 25%, #c89b62 25%); }
+    .arrow::after { content: ""; position: absolute; right: 4%; border: 5px solid transparent; border-left: 8px solid #e8edf2; border-right: 0; }
+    .slash { border-radius: 50%; border: 4px solid transparent; border-right-color: #fff; filter: drop-shadow(0 0 4px #ffd56e); }
+    #home { padding-top: 10vh; text-align: center; }
+    .logo { font-size: 5rem; line-height: 1.2; }
+    h2 { margin: 20px 0 0; font-size: 0.9rem; font-weight: 600; opacity: 0.7; }
+    #levels { display: grid; gap: 8px; }
+    #play, #next { padding: 14px; border: 0; border-radius: 6px; background: #3f7fce; font-size: 1.1rem; font-weight: 700; }
+    #levels button, #menu { padding: 10px; border: 1px solid #556; border-radius: 6px; background: #2b3444; }
+    #menu { padding: 4px 12px; font-size: 0.85rem; }
+    .top { display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; }
+    #reset { justify-self: center; padding: 8px 16px; border: 0; background: none; font-size: 0.85rem; text-decoration: underline; opacity: 0.8; }
+    #mistake { color: #ff8a80; }
+    #status { min-height: 1.4em; font-weight: 600; }
+    #attacks, #controls { display: flex; gap: 8px; }
+    #attacks button, #controls button { flex: 1; padding: 8px 4px; border: 1px solid #556; border-radius: 6px; background: #2b3444; font-size: 0.85rem; }
+    #attacks b { display: block; }
+    #attacks button:not(:disabled) { background: #a33a3a; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: 0.6; }
+    #cards { display: grid; gap: 2px; font-size: 0.8rem; }
+    [hidden] { display: none !important; }
+    .dead { opacity: 0.4; text-decoration: line-through; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="mistake" role="alert"></div>
+    <section id="home">
+      <div class="logo" aria-hidden="true">🧙</div>
+      <button id="play">Play</button>
+      <h2>Levels</h2>
+      <div id="levels"></div>
+      <button id="reset" hidden>Start over</button>
+    </section>
+    <section id="game" hidden>
+      <div class="top"><span id="level"></span><button id="menu">Menu</button></div>
+      <div id="status" role="status"></div>
+      <div id="board"></div>
+      <div id="attacks"></div>
+      <button id="next" hidden></button>
+      <div id="controls">
+        <button id="end-turn">End turn</button>
+        <button id="restart">Restart level</button>
+      </div>
+      <div id="cards"></div>
+    </section>
+  </main>
+  <script src="boards.js?v=11"></script>
+  <script src="rules.js?v=11"></script>
+  <script src="page.js?v=11"></script>
+</body>
+</html>

@@ -73,7 +73,7 @@ function Update-Page {
   [void](Get-Js 'window.isOldPage = true')
   [void](Invoke-Cdp 'Page.reload' @{})
   Wait-Js '!window.isOldPage && document.readyState === "complete"' 20
-  [void](Get-Js 'window.errors = []; window.onerror = (message) => errors.push(message)')
+  [void](Get-Js 'window.errors = []; window.onerror = (message, file, line) => errors.push(`${message} (${file.split("/").pop()}:${line})`)')
 }
 # A pop-up's button ignores clicks for 0.7 seconds.
 function Close-Popup { Start-Sleep -Milliseconds 800; Send-Click 'document.getElementById("close-popup")'; Start-Sleep -Milliseconds 200 }
@@ -84,7 +84,7 @@ function Save-Shot($name) {
 
 # ---- Run ----
 
-$browser = Start-Process $edge -PassThru -ArgumentList '--headless', '--disable-gpu', "--remote-debugging-port=$port", "--user-data-dir=`"$userData`"", '--window-size=1000,800', $url
+$browser = Start-Process $edge -PassThru -ArgumentList '--headless', '--disable-gpu', '--allow-file-access-from-files', "--remote-debugging-port=$port", "--user-data-dir=`"$userData`"", '--window-size=1000,800', $url
 try {
   for ($i = 0; $i -lt 40 -and -not $page; $i++) {
     Start-Sleep -Milliseconds 250
@@ -96,6 +96,7 @@ try {
   Update-Page
   . (Resolve-Path $Steps).Path
   Assert-Js 'no errors in the page' 'errors.length === 0'
+  Get-Js 'errors.join("\n")'
   "Screenshots: $Shots"
 } finally {
   if ($socket -and $socket.State -eq 'Open') { try { [void](Invoke-Cdp 'Browser.close' @{}) } catch {} }

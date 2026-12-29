@@ -6,11 +6,10 @@ A turn-based tactics game for the browser: one hero on a 10 x 10 grid, and one e
 
 - `config.js`: every number and most of the text: hero, enemies, how levels are made (`RUN`), the tutorial's levels, healing, upgrades. Balance changes belong here.
 - `game.js`: rules, enemy behaviour, saving, tutorial and page.
-- `sound.js`: sound effects, generated in code.
 - `index.html`: the page and all of its CSS.
 - `tests/`: see below.
 
-The scripts are classic ones, loaded in the order `config.js`, `sound.js`, `game.js`, and share top-level names. Don't turn them into modules: the game must also work by opening `index.html` as a file.
+The scripts are classic ones, loaded in the order `config.js`, `game.js`, and share top-level names. Don't turn them into modules: the game must also work by opening `index.html` as a file.
 
 ## Testing
 
@@ -34,10 +33,8 @@ Run these after changing anything that affects difficulty: stats, attacks, enemy
 
 ```bash
 bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 run:careful:300:smart
-bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.12"   # try a change without editing files
-bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
-# start every game from chapter 2, with drafted upgrades
-bash tests/run.sh 'run:mid:300:random:let s=startRun;startRun=()=>{s(2);while(outcome==="drafting")pickUpgrade()}'
+bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.14"   # try a change without editing files
+bash tests/run.sh run:mid:300:cleave run:mid:300:vampire   # compare upgrades, each taken first
 ```
 
 `tests/run.sh` explains the options. Up to four jobs run at once, and each stops within a minute.
@@ -47,14 +44,14 @@ bash tests/run.sh 'run:mid:300:random:let s=startRun;startRun=()=>{s(2);while(ou
 - The numbers compare versions of the game. They don't predict how often a person wins, so the user's own playtesting outranks them.
 - If a simulation shows something is too strong, say so and fix it. Vampire once shipped like that, and playtesting found the same problem.
 
-Baselines from late December 2026, with the river chapter, as the share of games that beat each dragon:
+Baselines from 28 December 2026, with rarities, Even Sharper Blade and enemies growing by 12% health and 9% attack, as the share of games that beat each dragon:
 
 | Player | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
-| careful | about 80% | 45% | 33% |
-| mid | about 73% | 37% | 25% |
-| bold | about 47% | 20% | 11% |
-| careful, smart picks | about 90% | 59% | 45% |
+| careful | about 84% | 54% | 33% |
+| mid | about 79% | 43% | 21% |
+| bold | about 67% | 33% | 20% |
+| careful, smart picks | about 92% | 71% | 18% |
 
 Ordinary levels should be won 95 to 100% of the time in the first chapter, easing to between 80 and 95%. Dragons are the peaks. Look out for sudden walls, for a point where it becomes trivial, and for levels that can't be won even from full health (nearly none, see the end of the output).
 
@@ -63,16 +60,16 @@ Ordinary levels should be won 95 to 100% of the time in the first chapter, easin
 The user made these choices. Keep to them unless asked.
 
 - **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
-- **Checkpoints:** beating a dragon unlocks the next chapter. A run started there first drafts the upgrades for the levels it skips, instead of restoring the old build, which could be too weak to go on with. After a defeat, you retry the chapter you got to. Unlocked chapters follow from `records.bestLevel`.
+- **Checkpoints:** none for now. Starting a run from a later chapter was removed at the user's request (it is in the git history), so every run starts at level 1.
 - **Chapters:** each adds a map feature, an enemy and upgrades that work together, one new thing per level. Chapter 2 has the river, crocodile, healer and Knockback. Chapter 3 is planned to have cliffs with one-way drops.
 - **River:** it blocks walking but not attacks, and stops fire from spreading. Crocodiles swim, healers and dragons fly, and Knockback sweeps away everything else. It is part of `level` (`level.river`), so it is saved with it. A new enemy that crosses water needs `swims` or `flies`.
-- **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn. Stalling should lose: what matters most for that is `scorchDamage`, as faster spread alone changed little.
-- **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
+- **Dragon:** it should trap you gradually. Fire is always avoidable at first, but it keeps burning and spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn. There is one kind of 🔥 tile, not separate marked and scorched ones. Stalling should lose: what matters most for that is the fire's `damage`, as faster spread alone changed little.
+- **Upgrades:** they needn't be equal. A weaker one like Cleave is fine. They are introduced a few at a time, with `from`. The user approved the rarities (common 60%, rare 30%, epic 10%, and only rare or epic after a dragon) and wants them shown by the background color of the buttons. The user removed Leap, and limited Swift Boots and Long Shot to two levels.
 - **Difficulty:** hard but doable, without feeling grindy. There is one balance for everyone. Easy, Normal and Hard were removed, because an endless run already gets harder until it beats you.
 - **Tutorial:** a separate practice run that never touches the saved run or records. Each step is a pop-up, the player tries it, and that brings up the next one.
 - **New enemies:** each is explained in a pop-up the first time it appears in a real run, once per browser.
 - **Ogre:** a simple melee enemy that introduces the game, with one attack, not two. It shouldn't be scarier than the dragon.
-- **Interface:** stats are emojis, explained under Help. Movement is blue, what you could attack is red, and what an enemy could attack is orange. Sound is off by default.
+- **Interface:** stats are emojis. Movement is blue, what you could attack is red, and what an enemy could attack is orange. The user removed the help page, sound effects, turn log and faster enemy turns.
 
 ## Things that are easy to break
 

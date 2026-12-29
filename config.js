@@ -2,20 +2,20 @@
 //
 // Ranges are counted in tiles, horizontally and vertically (a diagonal
 // neighbour is 2 tiles away). An attack deals the fighter's attack stat times
-// the attack's multiplier, rounded.
+// the attack's multiplier, rounded. Its `effect` is how it looks: a "lunge" at the
+// victim, or a "fireball", "arrow" or "spark" that flies there.
 
 const HERO = {
   name: "Hero",
   sprite: "🧙",
-  color: "#7fb2ff", // marks its turns in the battle log
   maxHealth: 100,
   attack: 12,
   moveRange: 3,
   healOnKill: 0,
   start: { row: 9, col: 4 },
   attacks: {
-    quick: { name: "Quick Strike", multiplier: 0.75, hitChance: 1, range: 5, color: "#7fd4ff", size: 12 },
-    heavy: { name: "Heavy Blow", multiplier: 2, hitChance: 0.75, range: 1, color: "#ffd56e", size: 22 },
+    fireball: { name: "Fireball", multiplier: 0.75, hitChance: 1, range: 5, effect: "fireball" },
+    whack: { name: "Staff Whack", multiplier: 2, hitChance: 0.75, range: 1, effect: "lunge" },
   },
 };
 
@@ -24,87 +24,81 @@ const HERO = {
 const ENEMY_TYPES = {
   ogre: {
     name: "Ogre",
-    about: "Walks up to you and swings a club. It hits hard but can miss, and only reaches the tile next to it. Wear it down from a distance.",
+    about: "Hits hard, but only right next to it. Wear it down from a distance.",
     sprite: "👹",
-    color: "#ff8a5c",
     maxHealth: 54,
     attack: 10,
     moveRange: 4,
     attacks: {
-      smash: { name: "Club Smash", multiplier: 1.5, hitChance: 0.7, range: 1, color: "#ff8a5c", size: 20 },
+      smash: { name: "Hit", multiplier: 1.5, hitChance: 0.7, range: 1, effect: "lunge" },
     },
   },
   archer: {
     name: "Archer",
-    about: "Shoots from as far away as it can. Rocks block its arrows, so use them as cover until you can get close.",
+    about: "Shoots from far away. Hide behind rocks.",
     sprite: "🧝",
-    color: "#b6f09c",
     maxHealth: 18,
     attack: 8,
     moveRange: 3,
     keepsDistance: true, // attacks from as far away as it can
     attacks: {
-      arrow: { name: "Arrow", multiplier: 1, hitChance: 0.8, range: 6, color: "#b6f09c", size: 10 },
+      arrow: { name: "Arrow", multiplier: 1, hitChance: 0.8, range: 6, effect: "arrow" },
     },
   },
   goblin: {
     name: "Goblin",
-    about: "Very fast, but it has little health. Don't let several of them surround you.",
+    about: "Fast but fragile. Don't let them surround you.",
     sprite: "👺",
-    color: "#ff9ec4",
     maxHealth: 9,
     attack: 8,
     moveRange: 5,
     attacks: {
-      stab: { name: "Stab", multiplier: 1, hitChance: 0.8, range: 1, color: "#ff9ec4", size: 10 },
+      stab: { name: "Stab", multiplier: 1, hitChance: 0.8, range: 1, effect: "lunge" },
     },
   },
   healer: {
     name: "Healer",
-    about: "Heals hurt allies, and attacks when there are none in reach. It flies over water. Defeat it first, or it will undo your work.",
+    about: "Heals its allies. Defeat it first.",
     sprite: "🧚",
-    color: "#7ff0d0",
     maxHealth: 24,
     attack: 4,
     moveRange: 3,
     flies: true,
     keepsDistance: true,
     // Used instead of attacking whenever a hurt ally is in range.
-    heal: { name: "Mend", amount: 6, range: 3, color: "#7ff0d0", size: 14 },
+    heal: { name: "Mend", amount: 6, range: 3, effect: "spark" },
     attacks: {
-      spark: { name: "Spark", multiplier: 1, hitChance: 0.8, range: 4, color: "#7ff0d0", size: 10 },
+      spark: { name: "Spark", multiplier: 1, hitChance: 0.8, range: 4, effect: "spark" },
     },
   },
   crocodile: {
     name: "Crocodile",
-    about: "Swims as fast as it walks, so the river won't keep you safe from it. It only bites what's next to it, but it can do that from the water.",
+    about: "Swims, and can bite you from the water.",
     sprite: "🐊",
-    color: "#a5c95a",
     maxHealth: 36,
     attack: 11,
     moveRange: 4,
     swims: true,
     attacks: {
-      bite: { name: "Snap", multiplier: 1, hitChance: 0.8, range: 1, color: "#a5c95a", size: 16 },
+      bite: { name: "Snap", multiplier: 1, hitChance: 0.8, range: 1, effect: "lunge" },
     },
   },
   dragon: {
     name: "Dragon",
-    about: "Sets the ground around you on fire. Get off the 🔥 tiles before its next turn. Burned ground ♨️ keeps hurting you and spreads faster and faster, so win before you run out of safe tiles.",
+    about: "Sets the ground on fire, and it spreads. Get off the 🔥 tiles before its next turn.",
     sprite: "🐲",
-    color: "#ffb03b",
     isBoss: true,
     flies: true,
     maxHealth: 100,
     attack: 15,
     moveRange: 2,
-    // Each turn it marks the ground around the hero, plus `spread` tiles next to
-    // scorched ground, and `spreadGrowth` more each round. They burn at the start
-    // of its next turn and stay scorched, so the hero can always dodge at first
-    // but runs out of room in a long fight.
-    fire: { name: "Fire Blast", damage: 30, scorchDamage: 20, radius: 2, spread: 4, spreadGrowth: 2 },
+    // Each turn it sets fire to the ground around the hero, plus `spread` tiles
+    // next to the fire, and `spreadGrowth` more each round. The fire never goes
+    // out, and hurts a hero still on it at the start of the dragon's next turn. So
+    // the hero can always dodge at first, but runs out of room in a long fight.
+    fire: { name: "Fire", damage: 20, radius: 2, spread: 4, spreadGrowth: 2 },
     attacks: {
-      bite: { name: "Bite", multiplier: 1, hitChance: 0.8, range: 1, color: "#ffb03b", size: 18 },
+      bite: { name: "Bite", multiplier: 1, hitChance: 0.8, range: 1, effect: "lunge" },
     },
   },
 };
@@ -112,7 +106,7 @@ const ENEMY_TYPES = {
 // Shown with the new enemies, the first time there is a river.
 const RIVER = {
   name: "River",
-  about: "It blocks walking but not attacks, so shoot across it or use the bridges. Some enemies can swim or fly over it. The others are swept away if you knock them in!",
+  about: "Blocks walking, but not attacks. Knock enemies in to sweep them away.",
   sprite: "🌊",
 };
 
@@ -120,8 +114,6 @@ const RIVER = {
 // hints in game.js. Enemies can override their type's stats, such as `maxHealth`.
 const TUTORIAL_LEVELS = [
   {
-    name: "Practice Ogre",
-    hint: "It only hits what's next to it.",
     enemies: [{ type: "ogre", maxHealth: 33, start: { row: 2, col: 4 } }],
     rocks: [
       { row: 3, col: 1 },
@@ -130,11 +122,9 @@ const TUTORIAL_LEVELS = [
       { row: 6, col: 7 },
       { row: 7, col: 1 },
     ],
-    upgrades: ["boots", "longShot", "leap"],
+    upgrades: ["boots", "longShot", "cleave"],
   },
   {
-    name: "Practice Ambush",
-    hint: "Use the rocks as cover from the Archer.",
     enemies: [
       { type: "archer", start: { row: 2, col: 4 } },
       { type: "goblin", start: { row: 4, col: 0 } },
@@ -173,8 +163,8 @@ const RUN = {
   // Its fire already makes long fights hard, so it grows more slowly.
   boss: { type: "dragon", cost: 7, growthShare: 0.3 },
   steadyLevels: 6, // before enemies start to grow
-  healthGrowth: 0.1, // per level, as a share of their usual health
-  attackGrowth: 0.07,
+  healthGrowth: 0.12, // per level, as a share of their usual health
+  attackGrowth: 0.09,
   // Enemies are left out of a level if they would do more damage than this many
   // times the hero's full health, when fought head-on.
   maxToll: 6,
@@ -189,105 +179,103 @@ const HEALING = 30;
 
 const UPGRADE_CHOICES = 3;
 
-// After each level the player picks one of a few random upgrades. `special` ones
-// change how you play; at least one is offered while there are any left.
+// How often each rarity is offered, out of 100. After a dragon, common upgrades
+// are left out.
+const RARITIES = { common: 60, rare: 30, epic: 10 };
+
+// After each level the player picks one of a few random upgrades.
 //
 // Those with a list of `levels` can be picked once per level, and the others any
 // number of times. `apply` changes the hero for the rest of the run, and is
 // called once for each level owned, from 1 up. Those with `from` are offered from
-// just before that level on.
+// just before that level on, so that there is something new to find as you go.
 const UPGRADES = {
   blade: {
     icon: "⚔️",
     name: "Sharper Blade",
+    rarity: "common",
     text: "+3 attack",
     apply: (hero) => (hero.attack += 3),
+  },
+  epicBlade: {
+    icon: "🗡️",
+    name: "Even Sharper Blade",
+    rarity: "epic",
+    text: "+6 attack",
+    apply: (hero) => (hero.attack += 6),
   },
   vitality: {
     icon: "❤️",
     name: "Vitality",
+    rarity: "common",
     text: "+15 health",
     apply: (hero) => (hero.maxHealth += 15),
   },
   boots: {
     icon: "👟",
     name: "Swift Boots",
-    levels: ["+1 move range", "+1 move range", "+1 move range"],
+    rarity: "rare",
+    levels: ["+1 move range", "+1 move range"],
     apply: (hero) => (hero.moveRange += 1),
   },
   longShot: {
     icon: "🏹",
     name: "Long Shot",
-    levels: ["Quick Strike: +1 range", "Quick Strike: +1 range", "Quick Strike: +1 range"],
-    apply: (hero) => (hero.attacks.quick.range += 1),
+    rarity: "common",
+    from: 3,
+    levels: ["Fireball: +1 range", "Fireball: +1 range"],
+    apply: (hero) => (hero.attacks.fireball.range += 1),
   },
   steady: {
     icon: "🎯",
     name: "Steady Hands",
-    levels: ["Heavy Blow: 90% accuracy", "Heavy Blow never misses"],
-    apply: (hero, level) => (hero.attacks.heavy.hitChance = [0.9, 1][level - 1]),
+    rarity: "rare",
+    from: 4,
+    levels: ["Staff Whack: 90% accuracy", "Staff Whack never misses"],
+    apply: (hero, level) => (hero.attacks.whack.hitChance = [0.9, 1][level - 1]),
   },
   vampire: {
     icon: "🧛",
     name: "Vampire",
+    rarity: "epic",
     levels: [
       "Heal 5 when you kill an adjacent enemy",
       "Heal 10 when you kill an adjacent enemy",
       "Heal 15 when you kill an adjacent enemy",
     ],
-    special: true,
     apply: (hero, level) => (hero.healOnKill = 5 * level),
   },
   knockback: {
     icon: "💨",
     name: "Knockback",
+    rarity: "epic",
     levels: [
-      "Heavy Blow pushes 3 tiles; hitting something does your ⚔️ in damage",
+      "Staff Whack pushes 3 tiles; hitting something does your ⚔️ in damage",
       "Pushes 4 tiles; hitting something does 1.5 times your ⚔️",
       "Pushes 5 tiles; hitting something does twice your ⚔️",
     ],
-    special: true,
     from: 7, // when there are rivers to push enemies into
-    apply: (hero, level) => (hero.attacks.heavy.push = { tiles: 2 + level, slamMultiplier: 0.5 + level / 2 }),
+    apply: (hero, level) => (hero.attacks.whack.push = { tiles: 2 + level, slamMultiplier: 0.5 + level / 2 }),
   },
   cleave: {
     icon: "🌀",
     name: "Cleave",
-    levels: ["Heavy Blow strikes every enemy in range", "Heavy Blow: range 2"],
-    special: true,
+    rarity: "rare",
+    levels: ["Staff Whack strikes every enemy in range", "Staff Whack: range 2"],
     apply: (hero, level) => {
-      hero.attacks.heavy.hitsAll = true;
-      hero.attacks.heavy.range = level;
-    },
-  },
-  leap: {
-    icon: "🦘",
-    name: "Leap",
-    levels: ["New attack: jump next to an enemy and strike", "Leap: range 6", "Leap: more damage, and ready every second turn"],
-    special: true,
-    apply: (hero, level) => {
-      hero.attacks.leap = {
-        name: "Leap",
-        multiplier: level >= 3 ? 2.5 : 2,
-        hitChance: 1,
-        range: level >= 2 ? 6 : 4,
-        cooldown: level >= 3 ? 2 : 3, // 3 means usable every third turn
-        isLeap: true, // jumps over rocks and lands next to the target
-        color: "#c9a6ff",
-        size: 18,
-      };
+      hero.attacks.whack.hitsAll = true;
+      hero.attacks.whack.range = level;
     },
   },
 };
 
-// The emoji shown for each stat, and its explanation in the key.
+// The emoji shown for each stat.
 const STATS = {
-  health: { icon: "❤️", name: "Health", meaning: "At 0, the fighter is defeated" },
-  attack: { icon: "⚔️", name: "Attack", meaning: "Strength; next to an attack's name, the damage it deals" },
-  moveRange: { icon: "👟", name: "Move range", meaning: "Tiles a fighter can move per turn" },
-  accuracy: { icon: "🎯", name: "Accuracy", meaning: "Chance that an attack hits" },
-  attackRange: { icon: "🏹", name: "Attack range", meaning: "Tiles away an attack can reach" },
-  healing: { icon: "💚", name: "Healing", meaning: "Health given to a hurt ally instead of attacking" },
-  fire: { icon: "🔥", name: "Fire", meaning: "Marked tiles burn at the start of the dragon's next turn" },
-  scorched: { icon: "♨️", name: "Scorched ground", meaning: "Burns you on each dragon turn you're standing on it" },
+  health: { icon: "❤️", name: "Health" },
+  attack: { icon: "⚔️", name: "Attack" },
+  moveRange: { icon: "👟", name: "Move range" },
+  accuracy: { icon: "🎯", name: "Accuracy" },
+  attackRange: { icon: "🏹", name: "Attack range" },
+  healing: { icon: "💚", name: "Healing" },
+  fire: { icon: "🔥", name: "Fire" },
 };

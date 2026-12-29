@@ -7,16 +7,16 @@ const CAUTION = { careful: 1, mid: 0.65, bold: 0.35, reckless: 0 }[playerName];
 if (CAUTION === undefined) throw Error(`unknown player "${playerName}"`);
 if (tweak.length > 0) eval(tweak.join(":"));
 
-const SMART_PICKS = ["blade", "vitality", "steady", "vampire", "cleave", "knockback", "leap", "longShot", "boots"];
+const SMART_PICKS = ["epicBlade", "blade", "vitality", "steady", "vampire", "cleave", "knockback", "longShot", "boots"];
 const MAX_TURNS = 120; // a fight longer than this counts as stuck
 const startedAt = Date.now();
 const secondsSpent = () => (Date.now() - startedAt) / 1000;
 
 // Leave out everything that only matters on screen, and saving.
-render = buildCards = buildAttackButtons = logLevelStart = logTurnStart = log = () => {};
-showProjectile = showFlame = showFloatingText = introduceEnemies = () => {};
+render = buildPlayerCard = buildAttackButtons = () => {};
+showFlame = showFloatingText = showShake = introduceEnemies = () => {};
+showLunge = showShot = () => 0;
 saveRecords = saveRun = clearSavedRun = () => {};
-turnLogEl = { children: [1] };
 animateMoves = (moves, stepMs, onDone) => {
   for (const { id, path } of moves) {
     const { row, col } = path[path.length - 1];
@@ -56,11 +56,9 @@ function choosePlay() {
     const total = attacks.reduce((sum, attack) => sum + damageOf(fighters[id], attack) * attack.hitChance, 0);
     threats[id] = { tiles: new Set(threatenedTiles(id).map(tileKey)), damage: total / attacks.length };
   }
-  const burning = new Set((fire?.tiles ?? []).map(tileKey));
-  const burned = new Set(scorched.map(tileKey));
+  const burning = new Set(fire.map(tileKey));
   const fireDamage = (tile, deadId) => {
-    if (burning.has(tileKey(tile)) && fire.ownerId !== deadId) return fighters.dragon1.fire.damage;
-    if (burned.has(tileKey(tile)) && deadId !== "dragon1") return fighters.dragon1.fire.scorchDamage;
+    if (burning.has(tileKey(tile)) && deadId !== "dragon1") return fighters.dragon1.fire.damage;
     return 0;
   };
   const danger = (tile, deadId) =>
@@ -84,14 +82,13 @@ function choosePlay() {
         const attack = hero.attacks[attackId];
         const { hitChance } = attack;
         const damage = damageOf(hero, attack);
-        const end = attack.isLeap ? landingTile(enemyId) : tile;
         const victims = attack.hitsAll ? alive.filter((id) => isInReach(attack, tile, position[id])) : [enemyId];
         let value = 0;
         let deadId = null;
         for (const id of victims) {
           value += Math.min(damage, health[id]) * hitChance;
           if (health[id] <= damage) {
-            const healing = distance(end, position[id]) === 1 ? hero.healOnKill : 0;
+            const healing = distance(tile, position[id]) === 1 ? hero.healOnKill : 0;
             value += hitChance * (8 + Math.min(healing, hero.maxHealth - health.player));
             deadId = id;
           } else if (attack.push) {
@@ -110,7 +107,7 @@ function choosePlay() {
             position[id] = before;
           }
         }
-        const risk = hitChance * danger(end, deadId) + (1 - hitChance) * danger(end);
+        const risk = hitChance * danger(tile, deadId) + (1 - hitChance) * danger(tile);
         consider({ tile, enemyId, attackId, score: base + value - CAUTION * risk });
       }
     }
