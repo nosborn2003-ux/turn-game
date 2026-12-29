@@ -5,7 +5,8 @@
 #   bash tests/run.sh run:PLAYER:GAMES[:PICKS[:TWEAK]]
 #
 # PLAYER  careful, mid, bold or reckless: how much it cares about being hit
-# PICKS   random (default), smart, or an upgrade's id to always take that first
+# PICKS   random (default), smart, an upgrade's id to always take that first, or a
+#         build's id to choose it whenever a run starts from a later chapter
 # TWEAK   JavaScript to run first, to try a change without editing config.js,
 #         such as "HERO.attack=14" or "RUN.healthGrowth=0.12"
 #
