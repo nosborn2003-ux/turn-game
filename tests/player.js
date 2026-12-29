@@ -7,7 +7,7 @@ const CAUTION = { careful: 1, mid: 0.65, bold: 0.35, reckless: 0 }[playerName];
 if (CAUTION === undefined) throw Error(`unknown player "${playerName}"`);
 if (tweak.length > 0) eval(tweak.join(":"));
 
-const SMART_PICKS = ["blade", "vitality", "steady", "vampire", "cleave", "knockback", "leap", "chain", "ambush", "slipAway", "longShot", "boots"];
+const SMART_PICKS = ["blade", "vitality", "steady", "vampire", "cleave", "knockback", "leap", "longShot", "boots"];
 const MAX_TURNS = 120; // a fight longer than this counts as stuck
 const startedAt = Date.now();
 const secondsSpent = () => (Date.now() - startedAt) / 1000;
@@ -83,9 +83,9 @@ function choosePlay() {
       for (const attackId of playerAttacksOn(enemyId)) {
         const attack = hero.attacks[attackId];
         const { hitChance } = attack;
-        const damage = currentDamage(hero, attack);
+        const damage = damageOf(hero, attack);
         const end = attack.isLeap ? landingTile(enemyId) : tile;
-        const victims = victimsOf(attack, enemyId);
+        const victims = attack.hitsAll ? alive.filter((id) => isInReach(attack, tile, position[id])) : [enemyId];
         let value = 0;
         let deadId = null;
         for (const id of victims) {
@@ -110,10 +110,7 @@ function choosePlay() {
             position[id] = before;
           }
         }
-        // With Slip Away, it can get out of the way after a kill.
-        const others = alive.filter((id) => id !== deadId).map((id) => position[id]);
-        const stops = deadId && hero.slipAway ? walkableTiles(end, hero.slipAway, others) : [end];
-        const risk = hitChance * Math.min(...stops.map((stop) => danger(stop, deadId))) + (1 - hitChance) * danger(end);
+        const risk = hitChance * danger(end, deadId) + (1 - hitChance) * danger(end);
         consider({ tile, enemyId, attackId, score: base + value - CAUTION * risk });
       }
     }
@@ -140,22 +137,11 @@ function playLevel(onTurn = () => {}) {
       }
     }
     runTimers();
-    while (isSlipping && turn === "player") {
-      const { tile: stop } = choosePlay();
-      if (stop.steps > 0) playerMove(stop);
-      else endTurn();
-      runTimers();
-    }
   }
   return turns;
 }
 
 function pickUpgrade() {
-  if (outcome === "drafting") {
-    if (BUILDS[picks]) buildChoices = [{ id: picks, upgrades: makeBuild(picks, startIndex) }];
-    chooseBuild(Math.floor(Math.random() * buildChoices.length));
-    return;
-  }
   const offered = pickUpgradeChoices();
   let id = shuffled(offered)[0];
   if (picks === "smart" && Math.random() < 0.7) id = SMART_PICKS.find((other) => offered.includes(other));

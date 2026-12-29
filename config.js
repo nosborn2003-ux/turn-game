@@ -12,7 +12,6 @@ const HERO = {
   attack: 12,
   moveRange: 3,
   healOnKill: 0,
-  slipAway: 0, // tiles it can move after defeating an enemy
   start: { row: 9, col: 4 },
   attacks: {
     quick: { name: "Quick Strike", multiplier: 0.75, hitChance: 1, range: 5, color: "#7fd4ff", size: 12 },
@@ -190,50 +189,6 @@ const HEALING = 30;
 
 const UPGRADE_CHOICES = 3;
 
-// Runs that start from a later chapter begin by choosing one of a few builds: the
-// upgrades for the levels skipped, all at once. This share of them comes from the
-// build's `core`, taken in turn, and the others are random.
-const BUILD_CHOICES = 3;
-const BUILD_CORE_SHARE = 2 / 3;
-const BUILDS = {
-  shadow: {
-    icon: "🌑",
-    name: "Shadow",
-    text: "Strike from cover, then vanish",
-    core: ["ambush", "slipAway", "boots"],
-  },
-  battleMage: {
-    icon: "🩸",
-    name: "Battle Mage",
-    text: "Wade into the crowd and feed on it",
-    core: ["cleave", "vampire", "vitality"],
-  },
-  stormCaller: {
-    icon: "🌩️",
-    name: "Storm Caller",
-    text: "Herd them together, then strike them all from afar",
-    core: ["chain", "longShot", "blade"],
-  },
-  windWarden: {
-    icon: "🌪️",
-    name: "Wind Warden",
-    text: "Hurl enemies into rocks and rivers",
-    core: ["knockback", "steady", "boots"],
-  },
-  skyHunter: {
-    icon: "🦅",
-    name: "Sky Hunter",
-    text: "Pounce from afar, and be gone again",
-    core: ["leap", "slipAway", "blade"],
-  },
-  duelist: {
-    icon: "🗡️",
-    name: "Duelist",
-    text: "Wait for the moment, then land one perfect blow",
-    core: ["ambush", "steady", "blade"],
-  },
-};
-
 // After each level the player picks one of a few random upgrades. `special` ones
 // change how you play; at least one is offered while there are any left.
 //
@@ -282,33 +237,6 @@ const UPGRADES = {
     ],
     special: true,
     apply: (hero, level) => (hero.healOnKill = 5 * level),
-  },
-  ambush: {
-    icon: "🌿",
-    name: "Ambush",
-    levels: [
-      "Heavy Blow does 50% more damage if you weren't hurt since your last turn",
-      "Heavy Blow does twice the damage if you weren't hurt since your last turn",
-    ],
-    special: true,
-    apply: (hero, level) => (hero.attacks.heavy.ambush = 0.5 * level),
-  },
-  slipAway: {
-    icon: "👣",
-    name: "Slip Away",
-    levels: ["After defeating an enemy, move up to 3 tiles", "After defeating an enemy, move up to 5 tiles"],
-    special: true,
-    apply: (hero, level) => (hero.slipAway = 1 + 2 * level),
-  },
-  chain: {
-    icon: "⚡",
-    name: "Chain Lightning",
-    levels: [
-      "Quick Strike jumps on to another enemy within 2 tiles",
-      "Quick Strike jumps on twice, up to 3 tiles each time",
-    ],
-    special: true,
-    apply: (hero, level) => (hero.attacks.quick.chain = { jumps: level, range: 1 + level }),
   },
   knockback: {
     icon: "💨",

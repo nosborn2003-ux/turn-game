@@ -23,7 +23,7 @@ In the game, stats are shown as emojis; the **Help** button at the top explains 
 
 Every level is made at random, and a run goes on until you are defeated. The first levels bring in the enemies one at a time: ogres, then archers and goblins. The second chapter adds rivers, then crocodiles, then healers. Groups get bigger as you go.
 
-Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and the upgrades you choose from are all ones that change how you play (Vampire, Ambush, Slip Away, Chain Lightning, Knockback, Cleave and Leap), while you have levels of them left to get. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
+Every sixth level is a dragon, which ends the chapter. Defeating it restores all of your health, and the upgrades you choose from are all ones that change how you play (Vampire, Knockback, Cleave and Leap), while you have levels of them left to get. From the second chapter on, enemies gain 10% health and 7% attack per level (dragons grow more slowly).
 
 Any level that looks far too hard for your upgrades has enemies removed until it is fair. The numbers are under `RUN` in `config.js`.
 
@@ -36,9 +36,9 @@ The first time you meet each kind of enemy, a pop-up explains what it does.
 - **Healer:** mends hurt allies, and attacks when there are none in reach.
 - **Dragon:** bites, and breathes fire every turn. Tiles marked 🔥 burn at the start of its next turn (30 damage), then stay scorched ♨️ for the rest of the fight (20 damage on each dragon turn you are standing on one). The fire also spreads, faster every round, so you can dodge at first but run out of room if you take too long.
 
-Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Ambush makes Heavy Blow stronger while you stay unhurt, and Slip Away lets you move again after defeating an enemy. Chain Lightning makes Quick Strike jump on to enemies close to your target, which have a dashed red outline. Knockback is offered once you have defeated the first dragon. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times.
+Your health carries over between levels. After each one you heal 30% and choose one of three upgrades: better stats, or something that changes how you play, such as Cleave or Leap. Knockback is offered once you have defeated the first dragon. Most upgrades have two or three levels, and Sharper Blade and Vitality can be picked any number of times.
 
-Defeating a dragon also unlocks the next chapter as a checkpoint. A new run can start from any chapter you have unlocked: you choose one of three builds, such as Shadow (strike from cover, then vanish) Battle Mage (wade into the crowd) or Storm Caller (strike from afar). Each has as many upgrades as the levels you skip would have given: most fit its style, and the others are random. Then you begin the chapter with full health. If you are defeated, you can retry the chapter you got to in the same way.
+Defeating a dragon also unlocks the next chapter as a checkpoint. A new run can start from any chapter you have unlocked: you first choose the upgrades for the levels you skip, one after another, and then begin the chapter with full health. If you are defeated, you can retry the chapter you got to in the same way.
 
 A run ends with a summary of how far you got, what defeated you, and your upgrades.
 

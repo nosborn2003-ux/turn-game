@@ -36,7 +36,7 @@ Run these after changing anything that affects difficulty: stats, attacks, enemy
 bash tests/run.sh run:careful:300 run:mid:300 run:bold:300 run:careful:300:smart
 bash tests/run.sh "run:mid:300:random:RUN.healthGrowth=0.12"   # try a change without editing files
 bash tests/run.sh run:mid:300:leap run:mid:300:vampire   # compare upgrades, each taken first
-# start every game from chapter 2; with a build's id instead of random, always that build
+# start every game from chapter 2, with drafted upgrades
 bash tests/run.sh 'run:mid:300:random:let s=startRun;startRun=()=>{s(2);while(outcome==="drafting")pickUpgrade()}'
 ```
 
@@ -63,11 +63,10 @@ Ordinary levels should be won 95 to 100% of the time in the first chapter, easin
 The user made these choices. Keep to them unless asked.
 
 - **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
-- **Checkpoints:** beating a dragon unlocks the next chapter. A run started there first offers three named builds from `BUILDS`, each with a style of play, for one click. Two thirds of the upgrades come from the build's core and the others are random. It doesn't restore the old build, which could be too weak to go on with. Choosing the upgrades one at a time was removed as far too tedious. After a defeat, you retry the chapter you got to. Unlocked chapters follow from `records.bestLevel`.
+- **Checkpoints:** beating a dragon unlocks the next chapter. A run started there first drafts the upgrades for the levels it skips, instead of restoring the old build, which could be too weak to go on with. After a defeat, you retry the chapter you got to. Unlocked chapters follow from `records.bestLevel`.
 - **Chapters:** each adds a map feature, an enemy and upgrades that work together, one new thing per level. Chapter 2 has the river, crocodile, healer and Knockback. Chapter 3 is planned to have cliffs with one-way drops.
 - **River:** it blocks walking but not attacks, and stops fire from spreading. Crocodiles swim, healers and dragons fly, and Knockback sweeps away everything else. It is part of `level` (`level.river`), so it is saved with it. A new enemy that crosses water needs `swims` or `flies`.
 - **Dragon:** it should trap you gradually. Fire is always avoidable at first, but scorched ground spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn. Stalling should lose: what matters most for that is `scorchDamage`, as faster spread alone changed little.
-- **Ambush play:** the user's favourite way to play is to bait enemies in, use rocks and the river as cover, then dart out and destroy them. Ambush and Slip Away support that. Hiding or keeping your distance shouldn't win by itself, so Ambush only counts for Heavy Blow, and the long-range upgrade, Chain Lightning, rewards herding enemies together.
 - **Upgrades:** they needn't be equal. A weaker one like Cleave is fine, and Leap may be strong because it needs positioning.
 - **Difficulty:** hard but doable, without feeling grindy. There is one balance for everyone. Easy, Normal and Hard were removed, because an endless run already gets harder until it beats you.
 - **Tutorial:** a separate practice run that never touches the saved run or records. Each step is a pop-up, the player tries it, and that brings up the next one.

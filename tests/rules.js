@@ -132,8 +132,8 @@ try {
   localStorage.clear();
 
   // saving
-  const snap = () => JSON.stringify([hero, ownedUpgrades, levelIndex, fighters, health, position, rocks, fire, scorched, cooldowns, round, turn, outcome, upgradeChoices, buildChoices, wasHurt, targetId, runStats]);
-  const forget = () => { hero = fighters = health = position = rocks = fire = scorched = cooldowns = round = turn = outcome = upgradeChoices = buildChoices = wasHurt = targetId = runStats = ownedUpgrades = levelIndex = undefined; pending = []; };
+  const snap = () => JSON.stringify([hero, ownedUpgrades, levelIndex, fighters, health, position, rocks, fire, scorched, cooldowns, round, turn, outcome, upgradeChoices, targetId, runStats]);
+  const forget = () => { hero = fighters = health = position = rocks = fire = scorched = cooldowns = round = turn = outcome = upgradeChoices = targetId = runStats = ownedUpgrades = levelIndex = undefined; pending = []; };
   Math.random = REAL; startRun(); ["leap", "blade", "steady"].forEach((u) => ownedUpgrades.push(u)); buildHero(); startLevel(5); pending = []; clickAt(9, 3); if (canPlayerAct()) endTurnEl.click(); mine();
   let was = snap(); forget(); ok("resumes mid-fight exactly", resumeRun() && snap() === was && fire !== null && canPlayerAct() && !!btn("leap"));
   const hp0 = health.player; endTurnEl.click(); mine(); ok("resumed fight plays on", turn === "player" || outcome === "lost");
@@ -189,27 +189,6 @@ try {
   put([["ogre", 9, 1]], [9, 0], ["vampire"]); health.player = 50; outcome = "cleared"; upgradeChoices = ["vampire", "vitality", "blade"]; render(); ok("shows the next level", upgradesEl.children[0].textContent.includes("Vampire 2") && upgradesEl.children[0].textContent.includes("Heal 10"));
   chooseUpgrade("vitality"); ok("vitality adds health at once", health.player === 65 && hero.maxHealth === 115 && document.getElementById("player-card").textContent.includes("🧛"));
 
-  // ambush
-  put([["ogre", 9, 1]], [9, 0], ["ambush"]); ok("ambush is ready while unhurt", btn("heavy").textContent.includes("36") && btn("heavy").textContent.includes("Ambush ready") && !btn("quick").textContent.includes("Ambush")); rnd(0.1); btn("heavy").click(); step(); ok("and does 50% more", health.ogre1 === 18);
-  mine(); ok("being hurt spoils it", health.player === 85 && wasHurt && btn("heavy").textContent.includes("24") && !btn("heavy").textContent.includes("Ambush")); was = snap(); forget(); ok("which is saved", resumeRun() && snap() === was && wasHurt);
-  position.ogre1 = P(0, 9); endTurnEl.click(); mine(); ok("a turn without damage brings it back", !wasHurt);
-  put([["ogre", 9, 1], ["ogre", 8, 0]], [9, 0], ["ambush", "ambush", "cleave"]); rnd(0.1); btn("heavy").click(); step(); ok("level 2 doubles it, for every enemy hit", health.ogre1 === 6 && health.ogre2 === 6);
-
-  // slip away
-  put([["goblin", 9, 5], ["ogre", 0, 0]], [9, 4], ["slipAway"]); clickAt(9, 3); position.ogre1 = P(0, 9); rnd(0.1); clickAt(9, 5); btn("quick").click(); step(); ok("slip away after a kill, even after moving", turn === "player" && isSlipping && reachableTiles("player").every((t) => t.steps <= 3) && btn("quick").disabled && btn("heavy").disabled && !endTurnEl.disabled && statusEl.textContent.includes("Slip away") && at(9, 0).classList.contains("reachable") && !at(5, 3).classList.contains("reachable"));
-  clickAt(9, 1); ok("then the turn ends", sameTile(position.player, P(9, 1)) && turn === "ogre1" && !isSlipping); mine(); ok("and the next one is normal", !hasMoved && reachableTiles("player").some((t) => t.steps === 3));
-  put([["goblin", 9, 5], ["ogre", 0, 0]], [9, 4], ["slipAway", "slipAway"]); rnd(0.1); clickAt(9, 5); btn("quick").click(); step(); ok("level 2 goes further", reachableTiles("player").some((t) => t.steps === 5)); endTurnEl.click(); ok("you can also stay", turn === "ogre1" && sameTile(position.player, P(9, 4)));
-  put([["ogre", 9, 5]], [9, 4], ["slipAway"]); rnd(0.1); btn("quick").click(); step(); ok("not without a kill", turn === "ogre1");
-  put([["goblin", 9, 5], ["ogre", 0, 0]], [9, 4]); rnd(0.1); clickAt(9, 5); btn("quick").click(); step(); ok("nor without the upgrade", turn === "ogre1");
-  put([["goblin", 9, 5]], [9, 4], ["slipAway"]); rnd(0.1); btn("quick").click(); step(); ok("the last kill just clears the level", outcome === "cleared" && !isSlipping); Math.random = REAL;
-
-  // chain lightning
-  const hp = () => enemyIds().map((id) => fighters[id].maxHealth - health[id]).join();
-  put([["ogre", 9, 4], ["ogre", 9, 6], ["ogre", 9, 8], ["ogre", 0, 0]], [9, 0], ["chain"]); clickAt(9, 4); ok("shows where lightning jumps", at(9, 6).classList.contains("chained") && !at(9, 8).classList.contains("chained") && !at(9, 4).classList.contains("chained")); rnd(0.1); btn("quick").click(); step(); ok("lightning jumps to one more", hp() === "9,9,0,0");
-  put([["ogre", 9, 4], ["ogre", 9, 6], ["ogre", 9, 9], ["ogre", 0, 0]], [9, 0], ["chain", "chain"]); clickAt(9, 4); rnd(0.1); btn("quick").click(); step(); ok("level 2: twice, and further", hp() === "9,9,9,0");
-  put([["ogre", 6, 4], ["ogre", 6, 6], ["ogre", 9, 9]], [9, 4], ["chain"]); rocks = [P(6, 5)]; clickAt(6, 4); rnd(0.1); btn("quick").click(); step(); ok("rocks stop it", hp() === "9,0,0");
-  put([["ogre", 9, 1], ["ogre", 9, 3]], [9, 0], ["chain"]); clickAt(9, 1); rnd(0.1); btn("heavy").click(); step(); ok("only Quick Strike jumps", hp() === "24,0"); Math.random = REAL;
-
   // making levels
   localStorage.clear(); records = loadRecords(); settings = loadSettings(); pending = []; let oddLevels = [], kinds = new Set(), most = 0; startRun();
   for (let k = 0; k < 600; k++) { const i = k % 60; own(...Array(Math.floor(i / 3)).fill("blade"), ...Array(Math.floor(i / 3)).fill("vitality")); health = { player: 50 }; pending = []; startLevel(i);
@@ -228,23 +207,22 @@ try {
   localStorage.clear(); records = loadRecords(); settings = loadSettings();
 
   // checkpoints
-  const chapters = () => [...chapterEl.options].map((o) => o.value).join();
+  const chapters = () => [...chapterEl.options].map((o) => o.value).join(), choose = (id) => { upgradeChoices = [id]; chooseUpgrade(id); };
   pending = []; Math.random = REAL; showHome(); ok("no chapters to choose at first", el("chapter-row").hidden && chapterEl.value === "1" && el("start-details").textContent.includes("How many"));
   records.bestLevel = 6; showHome(); ok("reaching the dragon unlocks nothing", el("chapter-row").hidden);
-  startRun(); startLevel(5); enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); pending = []; showHome(); ok("beating it unlocks chapter 2 at once", !el("chapter-row").hidden && chapters() === "1,2" && chapterEl.value === "2" && el("start-details").textContent === "Level 7, with a build of 6 upgrades");
+  startRun(); startLevel(5); enemyIds().forEach((e) => (health[e] = 0)); checkLevelOver(); pending = []; showHome(); ok("beating it unlocks chapter 2 at once", !el("chapter-row").hidden && chapters() === "1,2" && chapterEl.value === "2" && el("start-details").textContent === "Level 7, after choosing 6 upgrades");
   records.bestLevel = 13; showHome(); ok("older records unlock chapters", chapters() === "1,2,3" && chapterEl.value === "3");
   chapterEl.value = "2"; chapterEl.dispatchEvent(new Event("change")); el("start").click();
-  ok("chapter 2 starts with a choice of builds", outcome === "drafting" && turn === "over" && ownedUpgrades.length === 0 && upgradesEl.children.length === 3 && !upgradesEl.hidden && boardEl.parentElement.hidden && attacksEl.hidden && restartEl.hidden && endTurnEl.hidden && targetCardEl.hidden && summaryEl.hidden && statusEl.textContent === "Choose a build to start level 7" && progressEl.textContent.startsWith("Chapter 2 ") && !pending.length);
-  was = snap(); forget(); startIndex = 0; showHome(); ok("that choice can be continued", snap() === was && startIndex === 6 && el("continue-details").textContent === "Choosing a build for chapter 2"); continueEl.click(); ok("back at the builds", outcome === "drafting" && upgradesEl.children.length === 3);
-  const oldDraft = readSaved(RUN_KEY); delete oldDraft.buildChoices; Object.assign(oldDraft, { ownedUpgrades: ["blade", "leap"], levelIndex: 2, upgradeChoices: ["boots"] }); writeSaved(RUN_KEY, oldDraft); ok("a draft saved the old way offers builds", resumeRun() && outcome === "drafting" && buildChoices.length === 3 && ownedUpgrades.length === 0 && startIndex === 6 && upgradeChoices.length === 0);
-  const olderDraft = readSaved(RUN_KEY); olderDraft.buildChoices = [["leap", "blade"]]; writeSaved(RUN_KEY, olderDraft); ok("and so does one from before builds had names", resumeRun() && buildChoices.length === 3 && buildChoices.every(({ id }) => BUILDS[id]));
-  buildChoices[1] = { id: "skyHunter", upgrades: ["leap", "leap", "leap", "vitality", "blade", "vampire"] }; render(); ok("a build says what is in it", ["Sky Hunter", "Pounce", "Leap ×3", "Vampire"].every((text) => upgradesEl.children[1].textContent.includes(text))); upgradesEl.children[1].click();
-  ok("one click begins the chapter", levelIndex === 6 && canPlayerAct() && !boardEl.parentElement.hidden && enemyIds().length > 0 && ownedUpgrades.length === 6 && health.player === 115 && hero.maxHealth === 115 && runStats.turns === 1 && records.bestLevel === 13 && !!btn("leap"));
+  ok("chapter 2 starts with a draft", outcome === "drafting" && turn === "over" && ownedUpgrades.length === 0 && upgradesEl.children.length === 3 && !upgradesEl.hidden && attacksEl.hidden && restartEl.hidden && endTurnEl.hidden && targetCardEl.hidden && summaryEl.hidden && statusEl.textContent === "Choose upgrade 1 of 6" && progressEl.textContent.startsWith("Chapter 2 ") && !pending.length);
+  choose("vitality"); choose("leap"); ok("draft goes on", levelIndex === 2 && ownedUpgrades.join() === "vitality,leap" && health.player === 115 && statusEl.textContent === "Choose upgrade 3 of 6" && playerCardEl.textContent.includes("🦘"));
+  was = snap(); forget(); startIndex = 0; showHome(); ok("a draft can be continued", snap() === was && startIndex === 6 && el("continue-details").textContent === "Choosing upgrades for chapter 2"); continueEl.click(); ok("back in the draft", outcome === "drafting" && upgradesEl.children.length === 3);
+  choose("blade"); choose("blade"); choose("blade"); ok("the dragon's upgrade is a special one", levelIndex === 5 && upgradeChoices.every((id) => UPGRADES[id].special)); choose("vampire");
+  ok("then the chapter begins", levelIndex === 6 && canPlayerAct() && enemyIds().length > 0 && ownedUpgrades.length === 6 && health.player === 115 && hero.maxHealth === 115 && runStats.turns === 1 && records.bestLevel === 13 && !!btn("leap"));
   ok("restart note", el("restart-note").textContent.includes("level 7")); was = snap(); forget(); startIndex = 0; ok("start is saved", resumeRun() && snap() === was && startIndex === 6);
-  el("restart-run").click(); ok("restart goes back to the builds", outcome === "drafting" && levelIndex === 5 && ownedUpgrades.length === 0 && startIndex === 6); upgradesEl.children[0].click(); ok("and starts again", levelIndex === 6 && ownedUpgrades.length === 6);
-  let oddBuilds = 0; for (const size of [6, 12, 18, 60]) for (let k = 0; k < 60; k++) { const builds = makeBuilds(size); if (builds.length !== 3 || new Set(builds.map(({ id }) => id)).size !== 3 || builds.some(({ id, upgrades: b }) => b.length !== size || !BUILDS[id].core.every((u) => b.includes(u)) || b.some((u) => upgradeLevel(u, b) > maxUpgradeLevel(u)))) oddBuilds++; } ok("builds are valid, different and have their core", oddBuilds === 0);
+  el("restart-run").click(); ok("restart goes back to the draft", outcome === "drafting" && levelIndex === 0 && ownedUpgrades.length === 0 && startIndex === 6);
+  while (outcome === "drafting") upgradesEl.children[0].click(); ok("clicking through the draft", levelIndex === 6 && ownedUpgrades.length === 6);
   startLevel(12); health.player = 0; checkLevelOver(); ok("summary counts only this run's dragons", summaryEl.textContent.includes("Started fromChapter 2") && summaryEl.textContent.includes("Dragons defeated1") && restartEl.textContent === "Retry chapter 3");
-  restartEl.click(); ok("retry starts from the chapter reached", outcome === "drafting" && startIndex === 12 && statusEl.textContent === "Choose a build to start level 13"); ok("no enemies to click meanwhile", (at(5, 5).click(), endTurnEl.click(), !pending.length));
+  restartEl.click(); ok("retry starts from the chapter reached", outcome === "drafting" && startIndex === 12 && statusEl.textContent === "Choose upgrade 1 of 12"); ok("no enemies to click in a draft", (at(5, 5).click(), endTurnEl.click(), !pending.length));
   startRun(); const oldRun = readSaved(RUN_KEY); delete oldRun.startIndex; oldRun.health.ogre1 = 60; writeSaved(RUN_KEY, oldRun); startIndex = 6; ok("runs from before checkpoints continue", resumeRun() && startIndex === 0 && health.ogre1 === 54);
   startRun(2); showHome(); startTutorial(); ok("the tutorial ignores checkpoints", startIndex === 0 && canPlayerAct() && hint === "move"); health.player = 0; checkLevelOver(); ok("and retries itself", restartEl.textContent === "Try again"); showHome();
   localStorage.clear(); records = loadRecords(); settings = loadSettings();

@@ -106,7 +106,7 @@ let settings = loadSettings(); // { sound, fastEnemies }
 let records = loadRecords(); // { bestLevel, dragonsDefeated }
 let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked, repeated for each level
-let levelIndex; // while drafting, the last level skipped
+let levelIndex; // while drafting, the level whose upgrade is being chosen
 let startIndex = 0; // the level the run started from, the first of a chapter
 let runStats; // for the summary: { turns, kills, damageDealt, damageTaken, defeatedBy }
 let level; // the current one: { name, hint, enemies, river }, and for the tutorial { rocks, upgrades }
@@ -127,12 +127,9 @@ let cooldowns; // turns until each of the player's attacks is ready again
 let round; // goes up each time the player's turn comes round
 let turn; // id of the fighter whose turn it is, or "over"
 let outcome; // once over: "cleared" (the level), "won" (the tutorial) or "lost"; or "drafting"
-let upgradeChoices; // ids on offer after clearing a level
-let buildChoices = []; // while drafting, the builds on offer: { id, upgrades }
-let wasHurt; // whether the hero lost health since its last turn, for Ambush
+let upgradeChoices; // ids on offer after clearing a level, or while drafting
 let targetId; // the enemy the player's attacks are aimed at
 let hasMoved; // whether the current fighter has used its move this turn
-let isSlipping; // whether the player has attacked and can still move, with Slip Away
 let isAnimating; // true while a move or attack animation is playing
 let movingIds; // the fighters being animated, which are hidden from their tiles
 let playId = 0; // goes up when play is interrupted, which cancels what was due next
@@ -157,7 +154,7 @@ function showHome() {
   if (canContinue) {
     document.getElementById("continue-details").textContent =
       outcome === "drafting"
-        ? `Choosing a build for chapter ${chapterOf(startIndex)}`
+        ? `Choosing upgrades for chapter ${chapterOf(startIndex)}`
         : `Level ${levelIndex + 1}, ${health.player}/${hero.maxHealth} health`;
   }
   showChapters();
@@ -176,9 +173,9 @@ function showChapters() {
 }
 
 function describeStart() {
-  const index = firstIndexOf(Number(chapterEl.value));
+  const upgrades = firstIndexOf(Number(chapterEl.value));
   document.getElementById("start-details").textContent =
-    index === 0 ? "How many dragons can you defeat?" : `Level ${index + 1}, with a build of ${index} upgrades`;
+    upgrades === 0 ? "How many dragons can you defeat?" : `Level ${upgrades + 1}, after choosing ${upgrades} upgrades`;
 }
 
 function showPage(pageEl) {
@@ -189,7 +186,7 @@ function showPage(pageEl) {
 
 // ---- Runs and levels ----
 
-// Chapters after the first start by choosing a build, for the levels skipped.
+// Chapters after the first start by choosing the upgrades for the levels skipped.
 function startRun(chapter = 1) {
   isTutorial = false;
   startIndex = firstIndexOf(chapter);
@@ -229,13 +226,13 @@ function startFirstLevel() {
   ownedUpgrades = [];
   buildHero();
   runStats = { turns: 0, kills: 0, damageDealt: 0, damageTaken: 0, defeatedBy: null };
-  if (startIndex > 0) startDraft();
+  if (startIndex > 0) startDraftPick(0);
   else startLevel(0);
 }
 
-// Offers builds with the upgrades that the levels skipped would have given.
-function startDraft() {
-  levelIndex = startIndex - 1;
+// Offers the upgrade that would have followed a level the run skips.
+function startDraftPick(index) {
+  levelIndex = index;
   level = {
     name: `Prepare for chapter ${chapterOf(startIndex)}`,
     hint: "Choose the upgrades you would have earned on the way.",
@@ -246,39 +243,12 @@ function startDraft() {
   resetLevel();
   turn = "over";
   outcome = "drafting";
-  buildChoices = makeBuilds(startIndex);
+  upgradeChoices = pickUpgradeChoices();
   buildCards();
   buildAttackButtons();
   logLevelStart();
   saveRun();
   render();
-}
-
-function makeBuilds(size) {
-  return shuffled(Object.keys(BUILDS))
-    .slice(0, BUILD_CHOICES)
-    .map((id) => ({ id, upgrades: makeBuild(id, size) }));
-}
-
-// The build's core upgrades, taking a level of each in turn, and then random ones.
-function makeBuild(id, size) {
-  const { core } = BUILDS[id];
-  const upgrades = [];
-  const available = () => availableUpgrades(upgrades, size + 1);
-  for (let i = 0; i < size * BUILD_CORE_SHARE; i++) {
-    const next = core[i % core.length];
-    if (available().includes(next)) upgrades.push(next);
-  }
-  while (upgrades.length < size) upgrades.push(shuffled(available())[0]);
-  return upgrades;
-}
-
-function chooseBuild(index) {
-  if (outcome !== "drafting" || !buildChoices[index]) return;
-  ownedUpgrades = buildChoices[index].upgrades;
-  buildHero();
-  health.player = hero.maxHealth;
-  startLevel(startIndex);
 }
 
 function buildHero() {
@@ -290,8 +260,8 @@ function buildHero() {
   }
 }
 
-function upgradeLevel(id, owned = ownedUpgrades) {
-  return owned.filter((other) => other === id).length;
+function upgradeLevel(id) {
+  return ownedUpgrades.filter((owned) => owned === id).length;
 }
 
 function maxUpgradeLevel(id) {
@@ -304,10 +274,10 @@ function upgradeText(id, atLevel) {
   return texts ? texts[atLevel - 1] : text;
 }
 
-// The icons of some upgrades, with how many times each was picked.
-function upgradeIcons(upgrades) {
-  return [...new Set(upgrades)].map((id) => {
-    const count = upgradeLevel(id, upgrades);
+// The icons of the upgrades owned, with how many times each was picked.
+function ownedUpgradeIcons() {
+  return [...new Set(ownedUpgrades)].map((id) => {
+    const count = upgradeLevel(id);
     const el = createElement("span", "stat", UPGRADES[id].icon + (count > 1 ? `×${count}` : ""));
     el.title = `${UPGRADES[id].name}: ${upgradeText(id, count)}`;
     return el;
@@ -368,9 +338,6 @@ function resetLevel() {
   round = 0;
   outcome = null;
   upgradeChoices = [];
-  buildChoices = [];
-  wasHurt = false;
-  isSlipping = false;
   targetId = null;
   isAnimating = false;
   movingIds = [];
@@ -455,16 +422,12 @@ function showChapterDone() {
   showPopup(`🐲 Chapter ${chapter} complete!`, [createElement("p", "", text), summary], "Continue");
 }
 
-// Ids of the upgrades that can still be added to those owned.
-function availableUpgrades(owned, nextLevel) {
-  return Object.keys(UPGRADES).filter(
-    (id) => upgradeLevel(id, owned) < maxUpgradeLevel(id) && (UPGRADES[id].from ?? 1) <= nextLevel
-  );
-}
-
 function pickUpgradeChoices() {
   if (level.upgrades) return level.upgrades;
-  const available = shuffled(availableUpgrades(ownedUpgrades, levelIndex + 2));
+  const nextLevel = levelIndex + 2;
+  const available = shuffled(Object.keys(UPGRADES)).filter(
+    (id) => upgradeLevel(id) < maxUpgradeLevel(id) && (UPGRADES[id].from ?? 1) <= nextLevel
+  );
   const special = available.filter((id) => UPGRADES[id].special);
   const guaranteed = isChapterEnd(levelIndex) ? special : special.slice(0, 1);
   const choices = [...guaranteed, ...available.filter((id) => !guaranteed.includes(id))];
@@ -477,7 +440,8 @@ function chooseUpgrade(id) {
   ownedUpgrades.push(id);
   buildHero();
   health.player += hero.maxHealth - maxHealth;
-  startLevel(levelIndex + 1);
+  if (outcome === "drafting" && levelIndex + 1 < startIndex) startDraftPick(levelIndex + 1);
+  else startLevel(levelIndex + 1);
 }
 
 function shuffled(items) {
@@ -670,8 +634,6 @@ function saveRun() {
     round,
     outcome,
     upgradeChoices,
-    buildChoices,
-    wasHurt,
     targetId,
     runStats,
   });
@@ -691,22 +653,14 @@ function resumeRun() {
     // Runs saved before there were checkpoints all started from level 1.
     ({ ownedUpgrades, startIndex = 0, levelIndex, level } = saved);
     buildHero();
-    if (saved.outcome === "drafting" && !saved.buildChoices?.every(({ id }) => BUILDS[id])) {
-      // From before these builds, such as when upgrades were chosen one at a time.
-      ownedUpgrades = [];
-      buildHero();
-      startDraft();
-      return true;
-    }
     setUpFighters();
     // Its enemies may have been changed since.
     if (Object.keys(fighters).join() !== Object.keys(saved.health).join()) return false;
     ({ health, position, rocks, fire, scorched, cooldowns, round, outcome } = saved);
-    ({ upgradeChoices, buildChoices = [], wasHurt = false, targetId, runStats } = saved);
+    ({ upgradeChoices, targetId, runStats } = saved);
     for (const id of Object.keys(health)) health[id] = Math.min(health[id], fighters[id].maxHealth);
     turn = outcome === null ? "player" : "over";
     hasMoved = false;
-    isSlipping = false;
     isAnimating = false;
     movingIds = [];
     tappedTile = null;
@@ -761,7 +715,6 @@ function showTutorialDone() {
 function startTurn(fighterId) {
   turn = fighterId;
   hasMoved = false;
-  isSlipping = false;
   tappedTile = null;
   if (turn === "player") {
     round++;
@@ -777,7 +730,6 @@ function startTurn(fighterId) {
 
 function endTurn() {
   if (turnLogEl.children.length === 0) log(`${fighters[turn].name} waits.`);
-  if (turn === "player") wasHurt = false;
 
   const order = Object.keys(fighters);
   let next = order.indexOf(turn);
@@ -938,24 +890,13 @@ function generateRocks() {
 function reachableTiles(fighterId) {
   const others = Object.keys(fighters).filter((id) => id !== fighterId && isAlive(id));
   const blocked = others.map((id) => position[id]);
-  const range = fighterId === "player" && isSlipping ? hero.slipAway : fighters[fighterId].moveRange;
-  return walkableTiles(position[fighterId], range, blocked, canCrossWater(fighterId));
+  return walkableTiles(position[fighterId], fighters[fighterId].moveRange, blocked, canCrossWater(fighterId));
 }
 
 // ---- Attacks ----
 
 function damageOf(fighter, attack) {
   return Math.round(fighter.attack * attack.multiplier);
-}
-
-// The damage it would do now, which is more while the hero has an ambush ready.
-function currentDamage(fighter, attack) {
-  const bonus = isAmbushReady(attack) ? attack.ambush : 0;
-  return damageOf(fighter, { ...attack, multiplier: attack.multiplier * (1 + bonus) });
-}
-
-function isAmbushReady(attack) {
-  return Boolean(attack.ambush) && !wasHurt;
 }
 
 function isInReach(attack, from, to) {
@@ -976,33 +917,10 @@ function attacksReaching(fighterId, from, to) {
 
 // Ids of the attacks the player can use on an enemy from its current tile.
 function playerAttacksOn(enemyId) {
-  if (!isAlive(enemyId) || isSlipping) return [];
+  if (!isAlive(enemyId)) return [];
   return attacksReaching("player", position.player, position[enemyId]).filter(
     (id) => !hero.attacks[id].isLeap || landingTile(enemyId) !== undefined
   );
-}
-
-// Everyone an attack of the player's would hit when aimed at an enemy.
-function victimsOf(attack, enemyId) {
-  if (attack.hitsAll) {
-    return enemyIds().filter((id) => isAlive(id) && isInReach(attack, position.player, position[id]));
-  }
-  return attack.chain ? chainFrom(enemyId, attack.chain) : [enemyId];
-}
-
-// The enemy, and those a lightning strike jumps on to: each time the closest one
-// not hit yet. Rocks are in its way too.
-function chainFrom(enemyId, { jumps, range }) {
-  const hitIds = [enemyId];
-  while (hitIds.length <= jumps) {
-    const from = position[hitIds[hitIds.length - 1]];
-    const next = enemyIds()
-      .filter((id) => isAlive(id) && !hitIds.includes(id) && isInReach({ range }, from, position[id]))
-      .sort((a, b) => distance(from, position[a]) - distance(from, position[b]))[0];
-    if (!next) break;
-    hitIds.push(next);
-  }
-  return hitIds;
 }
 
 // The tile next to the enemy that the player lands on when leaping at it.
@@ -1026,10 +944,7 @@ function performAttack(attackerId, attackId, victimIds, onDone) {
 
   isAnimating = true;
   render();
-  victimIds.forEach((id, i) => {
-    const start = attack.chain && i > 0 ? position[victimIds[i - 1]] : from;
-    showProjectile(start, position[id], attack, duration);
-  });
+  for (const id of victimIds) showProjectile(from, position[id], attack, duration);
   later(() => {
     isAnimating = false;
     const hitIds = victimIds.filter((id) => strike(attackerId, attack, id));
@@ -1053,8 +968,7 @@ function strike(attackerId, attack, victimId) {
     return false;
   }
 
-  const damage = currentDamage(attacker, attack);
-  if (isAmbushReady(attack)) log(`${attacker.name} strikes from ambush!`);
+  const damage = damageOf(attacker, attack);
   log(`${attacker.name} uses ${attack.name} on ${victim.name} for ${damage} damage.`);
   const isAdjacent = distance(position[attackerId], position[victimId]) === 1;
   damageFighter(victimId, damage, `${attacker.name}'s ${attack.name}`);
@@ -1067,7 +981,6 @@ function damageFighter(fighterId, damage, cause) {
   playEffect(fighterId === "player" ? "hurt" : "hit");
   const lost = Math.min(damage, health[fighterId]);
   runStats[fighterId === "player" ? "damageTaken" : "damageDealt"] += lost;
-  if (fighterId === "player") wasHurt = true;
   health[fighterId] = Math.max(0, health[fighterId] - damage);
   showFloatingText(position[fighterId], `-${damage}`);
   if (isAlive(fighterId)) return;
@@ -1197,30 +1110,19 @@ function playerAttack(attackId) {
   if (!canPlayerAct() || !playerAttacksOn(targetId).includes(attackId)) return;
   const attack = hero.attacks[attackId];
   if (attack.cooldown) cooldowns[attackId] = attack.cooldown;
-  const { kills } = runStats;
-  const onDone = () => (runStats.kills > kills ? slipAway() : endTurn());
 
   if (attack.isLeap) {
     const victimId = targetId;
     const path = [position.player, landingTile(victimId)];
     if (sameTile(path[0], path[1])) path.pop(); // already next to it
-    animateMoves([{ id: "player", path }], LEAP_MS, () => performAttack("player", attackId, [victimId], onDone));
+    animateMoves([{ id: "player", path }], LEAP_MS, () => performAttack("player", attackId, [victimId], endTurn));
     return;
   }
 
-  performAttack("player", attackId, victimsOf(attack, targetId), onDone);
-}
-
-// After defeating an enemy, the hero can move once more if it has Slip Away.
-function slipAway() {
-  isSlipping = hero.slipAway > 0;
-  if (!isSlipping || reachableTiles("player").length === 1) {
-    endTurn();
-    return;
-  }
-  hasMoved = false;
-  updateTarget();
-  render();
+  const victimIds = attack.hitsAll
+    ? enemyIds().filter((id) => isAlive(id) && isInReach(attack, position.player, position[id]))
+    : [targetId];
+  performAttack("player", attackId, victimIds, endTurn);
 }
 
 function selectTarget(enemyId) {
@@ -1465,7 +1367,7 @@ function logLevelStart() {
   const { name, hint: advice } = level;
   logEl.replaceChildren();
   let note = `${isTutorial ? "Tutorial" : "Level"} ${levelIndex + 1}`;
-  if (outcome === "drafting") note = `${startIndex} upgrades`;
+  if (outcome === "drafting") note = `Upgrade ${levelIndex + 1} of ${startIndex}`;
   addLogBlock(name, note, "#f2c14e");
   log(advice);
 }
@@ -1505,7 +1407,7 @@ function createAttackStats(fighter, attack) {
   return createElement(
     "span",
     "stats",
-    createStat("attack", currentDamage(fighter, attack)),
+    createStat("attack", damageOf(fighter, attack)),
     createStat("accuracy", `${Math.round(attack.hitChance * 100)}%`),
     createStat("attackRange", attack.range)
   );
@@ -1535,7 +1437,7 @@ function createCard(title, fighter, ids) {
 function createPlayerCard() {
   const card = createCard(hero.name, hero, ["player"]);
   if (ownedUpgrades.length > 0) {
-    card.append(createElement("p", "detail", "Upgrades", createElement("span", "stats", ...upgradeIcons(ownedUpgrades))));
+    card.append(createElement("p", "detail", "Upgrades", createElement("span", "stats", ...ownedUpgradeIcons())));
   }
   return card;
 }
@@ -1634,9 +1536,6 @@ function renderTargetCard() {
 function renderBoard() {
   const canMove = canPlayerAct() && !hasMoved;
   const reachable = canMove ? reachableTiles("player").slice(1) : [];
-  const { chain } = hero.attacks.quick;
-  const canChain = chain && canPlayerAct() && playerAttacksOn(targetId).includes("quick");
-  const chainedIds = canChain ? chainFrom(targetId, chain).slice(1) : [];
 
   [...boardEl.children].forEach((tileEl, index) => {
     const tile = tileAt(index);
@@ -1651,7 +1550,6 @@ function renderBoard() {
     let label = `Row ${tile.row + 1}, column ${tile.col + 1}`;
     if (occupant) label += `, ${fighters[occupant].name}`;
     if (isEnemy) label += occupant === targetId ? ", current target" : ", select as target";
-    if (chainedIds.includes(occupant)) label += ", Quick Strike would jump to it";
     if (isRock(tile)) label += ", rock";
     if (isWater(tile)) label += ", water";
     if (isBridge(tile)) label += ", bridge";
@@ -1681,7 +1579,6 @@ function renderBoard() {
     tileEl.classList.toggle("boss", isEnemy && Boolean(fighters[occupant].isBoss));
     tileEl.classList.toggle("active", occupant !== undefined && occupant === turn);
     tileEl.classList.toggle("target", isEnemy && turn === "player" && occupant === targetId);
-    tileEl.classList.toggle("chained", chainedIds.includes(occupant));
     tileEl.classList.toggle("defeated", occupant !== undefined && !isAlive(occupant));
   });
 }
@@ -1710,7 +1607,7 @@ function renderPreviews() {
   tileEls.forEach((tileEl, index) => {
     const tile = tileAt(index);
     const isAttackable = from !== null && !sameTile(from, tile) && !isRock(tile);
-    const count = isAttackable && !isSlipping ? attacksReaching("player", from, tile).length : 0;
+    const count = isAttackable ? attacksReaching("player", from, tile).length : 0;
     tileEl.classList.toggle("in-range", count > 0);
     tileEl.classList.toggle("in-every-range", count > 0 && count === attackCount);
     tileEl.classList.toggle("threatened", includesTile(threatened, tile));
@@ -1755,10 +1652,7 @@ function renderControls() {
   for (const button of attacksEl.children) {
     const id = button.dataset.attack;
     button.disabled = !attacks.includes(id);
-    let note = isAmbushReady(hero.attacks[id]) ? `${UPGRADES.ambush.icon} Ambush ready` : "";
-    if (canPlayerAct() && button.disabled) note = attackProblem(id);
-    button.querySelector(".problem").textContent = note;
-    button.querySelector(".stats").replaceWith(createAttackStats(hero, hero.attacks[id]));
+    button.querySelector(".problem").textContent = canPlayerAct() && button.disabled ? attackProblem(id) : "";
   }
   attacksEl.hidden = isOver;
   endTurnEl.disabled = !canPlayerAct();
@@ -1779,13 +1673,12 @@ function renderControls() {
 function statusText() {
   if (isTutorial && outcome === "lost") return "Defeated, but it was only practice!";
   if (isTutorial && outcome === "won") return "🎓 Tutorial complete!";
-  if (outcome === "drafting") return `Choose a build to start level ${startIndex + 1}`;
+  if (outcome === "drafting") return `Choose upgrade ${levelIndex + 1} of ${startIndex}`;
   if (outcome === "lost") return `Defeated on level ${levelIndex + 1}`;
   if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose an upgrade";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
   if (turn !== "player") return `${fighters[turn].name}'s turn...`;
   if (tappedTile && !livingFighterAt(tappedTile)) return "Tap again to move here";
-  if (isSlipping) return "👣 Slip away, or end your turn";
   const target = `Target: ${fighters[targetId].name}`;
   return hasMoved ? `${target}. Attack or end your turn` : `${target}. Move or attack`;
 }
@@ -1793,7 +1686,6 @@ function statusText() {
 function attackProblem(attackId) {
   const attack = hero.attacks[attackId];
   const wait = cooldowns[attackId];
-  if (isSlipping) return "";
   if (wait) return `Ready in ${wait} ${wait === 1 ? "turn" : "turns"}`;
   if (distance(position.player, position[targetId]) > attack.range) return "Too far";
   return attack.isLeap ? "No room to land" : "Rock in the way";
@@ -1817,7 +1709,7 @@ function renderSummary() {
 // The run so far, for a definition list.
 function createSummaryRows() {
   const { turns, kills, damageDealt, damageTaken, defeatedBy } = runStats;
-  const upgrades = upgradeIcons(ownedUpgrades).map((el) => el.textContent);
+  const upgrades = ownedUpgradeIcons().map((el) => el.textContent);
   const levelsDone = (outcome === "cleared" ? levelIndex + 1 : levelIndex) - startIndex;
   const rows = {
     "Started from": startIndex > 0 ? `Chapter ${chapterOf(startIndex)}` : null,
@@ -1835,41 +1727,18 @@ function createSummaryRows() {
 }
 
 function renderUpgrades() {
-  const isDrafting = outcome === "drafting";
-  const buttons = isDrafting ? buildChoices.map(createBuildButton) : upgradeChoices.map(createUpgradeButton);
-  upgradesEl.replaceChildren(...buttons);
-  upgradesEl.classList.toggle("builds", isDrafting);
-  upgradesEl.hidden = outcome !== "cleared" && !isDrafting;
-  boardEl.parentElement.hidden = isDrafting; // it is empty, and leaves too little room on phones
-}
-
-function createUpgradeButton(id) {
-  const { icon, levels: texts } = UPGRADES[id];
-  const next = upgradeLevel(id) + 1;
-  const name = UPGRADES[id].name + (texts && next > 1 ? ` ${next}` : "");
-  const text = upgradeText(id, next);
-  const iconEl = createElement("span", "icon", icon);
-  const button = createElement("button", "", iconEl, createElement("span", "", name), createElement("small", "", text));
-  button.addEventListener("click", () => chooseUpgrade(id));
-  return button;
-}
-
-function createBuildButton({ id, upgrades }, index) {
-  const { icon, name, text } = BUILDS[id];
-  const names = [...new Set(upgrades)].map((upgradeId) => {
-    const count = upgradeLevel(upgradeId, upgrades);
-    const { icon: upgradeIcon, name: upgradeName } = UPGRADES[upgradeId];
-    return createElement("span", "stat", `${upgradeIcon} ${upgradeName}${count > 1 ? ` ×${count}` : ""}`);
+  const buttons = upgradeChoices.map((id) => {
+    const { icon, levels: texts } = UPGRADES[id];
+    const next = upgradeLevel(id) + 1;
+    const name = UPGRADES[id].name + (texts && next > 1 ? ` ${next}` : "");
+    const text = upgradeText(id, next);
+    const iconEl = createElement("span", "icon", icon);
+    const button = createElement("button", "", iconEl, createElement("span", "", name), createElement("small", "", text));
+    button.addEventListener("click", () => chooseUpgrade(id));
+    return button;
   });
-  const button = createElement(
-    "button",
-    "",
-    createElement("span", "", `${icon} ${name}`),
-    createElement("small", "", text),
-    createElement("small", "others", ...names)
-  );
-  button.addEventListener("click", () => chooseBuild(index));
-  return button;
+  upgradesEl.replaceChildren(...buttons);
+  upgradesEl.hidden = outcome !== "cleared" && outcome !== "drafting";
 }
 
 // ---- Setup ----
