@@ -44,14 +44,14 @@ bash tests/run.sh run:mid:300:cleave run:mid:300:vampire   # compare upgrades, e
 - The numbers compare versions of the game. They don't predict how often a person wins, so the user's own playtesting outranks them.
 - If a simulation shows something is too strong, say so and fix it. Vampire once shipped like that, and playtesting found the same problem.
 
-Baselines from 28 December 2026, with rarities, Even Sharper Blade and enemies growing by 12% health and 9% attack, as the share of games that beat each dragon:
+Baselines from 29 December 2026, with the forest, owl, poisonous spider, Ambush and Chain Fireball, as the share of games that beat each dragon:
 
 | Player | 1st | 2nd | 3rd |
 | --- | --- | --- | --- |
-| careful | about 84% | 54% | 33% |
-| mid | about 79% | 43% | 21% |
-| bold | about 67% | 33% | 20% |
-| careful, smart picks | about 92% | 71% | 18% |
+| careful | about 77% | 59% | 33% |
+| mid | about 83% | 51% | 29% |
+| bold | about 65% | 32% | 14% |
+| careful, smart picks | about 96% | 72% | 16% |
 
 Ordinary levels should be won 95 to 100% of the time in the first chapter, easing to between 80 and 95%. Dragons are the peaks. Look out for sudden walls, for a point where it becomes trivial, and for levels that can't be won even from full health (nearly none, see the end of the output).
 
@@ -61,8 +61,9 @@ The user made these choices. Keep to them unless asked.
 
 - **One mode:** the run is endless, and beating a dragon is the moment to celebrate. There used to be a separate six-level run; the user chose to remove it.
 - **Checkpoints:** none for now. Starting a run from a later chapter was removed at the user's request (it is in the git history), so every run starts at level 1.
-- **Chapters:** each adds a map feature, an enemy and upgrades that work together, one new thing per level. Chapter 2 has the river, crocodile, healer and Knockback. Chapter 3 is planned to have cliffs with one-way drops.
-- **River:** it blocks walking but not attacks, and stops fire from spreading. Crocodiles swim, healers and dragons fly, and Knockback sweeps away everything else. It is part of `level` (`level.river`), so it is saved with it. A new enemy that crosses water needs `swims` or `flies`.
+- **Chapters:** each adds a map feature, an enemy and upgrades that work together, one new thing per level. Chapter 2 has the river, crocodile, healer and Knockback. Chapter 3 is a forest with bushes, the owl (which sees into them), the spider (which poisons) and Ambush. It can have a river now and then, but the user wants the bushes to be the main focus, in a few big clumps. Cliffs with one-way drops are an idea for a later one.
+- **River:** it blocks walking but not attacks, and stops fire from spreading. Crocodiles swim, healers, owls and dragons fly, and Knockback sweeps away everything else. It is part of `level` (`level.river`), so it is saved with it. A new enemy that crosses water needs `swims` or `flies`.
+- **Bushes:** the user's rules, the same for the hero and enemies. Nobody inside can be seen or targeted from more than 2 tiles away. Attacking gives away where you are but doesn't remove the protection. Bushes burn down for good. They are `level.bushes`; `canSee` holds the rule, and `heroSeenAt` is where the enemies think the hero is, so enemy behaviour should aim at that and not at `position.player`. Owls ignore bushes, with `seesIntoBushes`.
 - **Dragon:** it should trap you gradually. Fire is always avoidable at first, but it keeps burning and spreads, so the fight rewards careful play and killing it fast. It shouldn't be trivially avoidable or an instant kill. In the simulation, "no safe tile" should start near 0% and climb with each turn. There is one kind of 🔥 tile, not separate marked and scorched ones. Stalling should lose: what matters most for that is the fire's `damage`, as faster spread alone changed little.
 - **Upgrades:** they needn't be equal. A weaker one like Cleave is fine. They are introduced a few at a time, with `from`. The user approved the rarities (common 60%, rare 30%, epic 10%, and only rare or epic after a dragon) and wants them shown by the background color of the buttons. The user removed Leap, and limited Swift Boots and Long Shot to two levels.
 - **Difficulty:** hard but doable, without feeling grindy. There is one balance for everyone. Easy, Normal and Hard were removed, because an endless run already gets harder until it beats you.

@@ -3,7 +3,7 @@
 // Ranges are counted in tiles, horizontally and vertically (a diagonal
 // neighbour is 2 tiles away). An attack deals the fighter's attack stat times
 // the attack's multiplier, rounded. Its `effect` is how it looks: a "lunge" at the
-// victim, or a "fireball", "arrow" or "spark" that flies there.
+// victim, or a "fireball", "arrow", "screech" or "spark" that flies there.
 
 const HERO = {
   name: "Hero",
@@ -83,6 +83,33 @@ const ENEMY_TYPES = {
       bite: { name: "Snap", multiplier: 1, hitChance: 0.8, range: 1, effect: "lunge" },
     },
   },
+  owl: {
+    name: "Owl",
+    about: "Screeches from far away, and can see you in bushes. Hide behind rocks instead.",
+    sprite: "🦉",
+    maxHealth: 18,
+    attack: 8,
+    moveRange: 3,
+    flies: true,
+    keepsDistance: true,
+    seesIntoBushes: true,
+    attacks: {
+      screech: { name: "Screech", multiplier: 1, hitChance: 0.8, range: 6, effect: "screech" },
+    },
+  },
+  spider: {
+    name: "Spider",
+    about: "A weak bite, but it poisons you for 3 turns: you move 1 tile less, and lose a little health at the end of each turn.",
+    sprite: "🕷️",
+    maxHealth: 14,
+    attack: 5,
+    moveRange: 4,
+    attacks: {
+      // The poison's damage is a share of the spider's attack. Another bite starts it
+      // again, but doesn't make it worse.
+      bite: { name: "Venom", multiplier: 1, hitChance: 0.8, range: 1, effect: "lunge", poison: { turns: 3, multiplier: 0.6, slow: 1 } },
+    },
+  },
   dragon: {
     name: "Dragon",
     about: "Sets the ground on fire, and it spreads. Get off the 🔥 tiles before its next turn.",
@@ -103,12 +130,21 @@ const ENEMY_TYPES = {
   },
 };
 
-// Shown with the new enemies, the first time there is a river.
+// Shown with the new enemies, the first time there is a river or a bush.
 const RIVER = {
   name: "River",
   about: "Blocks walking, but not attacks. Knock enemies in to sweep them away.",
   sprite: "🌊",
 };
+
+const BUSHES = {
+  name: "Bushes",
+  about: "Hide anyone inside from everyone more than 2 tiles away. Attacking shows where you are, but they still have to come close to hit you.",
+  sprite: "🌿",
+};
+
+// From how many tiles away you can see into a bush.
+const BUSH_SIGHT = 2;
 
 // The practice run. Its rocks and upgrade choices are fixed, so that they fit the
 // hints in game.js. Enemies can override their type's stats, such as `maxHealth`.
@@ -156,10 +192,15 @@ const RUN = {
     goblin: { cost: 2, max: 6, from: 3 },
     crocodile: { cost: 4, max: 2, from: 8 },
     healer: { cost: 3, max: 1, from: 9 },
+    owl: { cost: 3, max: 1, from: 14 },
+    spider: { cost: 2, max: 2, from: 15 },
   },
   // Every level of the second chapter has a river, and some of the later ones.
   // It winds across the board between these rows, and leaves room for fewer rocks.
-  river: { from: 7, alwaysUntil: 12, chance: 0.5, topRow: 3, bottomRow: 6, bridges: 2, rocks: 5 },
+  river: { from: 7, alwaysUntil: 12, chance: 0.5, topRow: 3, bottomRow: 6, bridges: 2, wideBridgeChance: 0.4, rocks: 5 },
+  // The third chapter is a forest: a few big groups of bushes, and now and then a
+  // river too. Later levels can have either, or both.
+  forest: { from: 13, alwaysUntil: 18, chance: 0.5, riverChance: 0.3, groups: 3, groupSize: 8, rocks: 5 },
   // Its fire already makes long fights hard, so it grows more slowly.
   boss: { type: "dragon", cost: 7, growthShare: 0.3 },
   steadyLevels: 6, // before enemies start to grow
@@ -257,6 +298,22 @@ const UPGRADES = {
     from: 7, // when there are rivers to push enemies into
     apply: (hero, level) => (hero.attacks.whack.push = { tiles: 2 + level, slamMultiplier: 0.5 + level / 2 }),
   },
+  ambush: {
+    icon: "🌿",
+    name: "Ambush",
+    rarity: "rare",
+    levels: ["1.5 times the damage when you attack from a bush", "Twice the damage when you attack from a bush"],
+    from: 13, // when there are bushes
+    apply: (hero, level) => (hero.bushMultiplier = [1.5, 2][level - 1]),
+  },
+  chain: {
+    icon: "⛓️",
+    name: "Chain Fireball",
+    rarity: "epic",
+    levels: ["Fireball bounces from each enemy it hits to another within 2 tiles"],
+    from: 5,
+    apply: (hero) => (hero.attacks.fireball.bounce = 2),
+  },
   cleave: {
     icon: "🌀",
     name: "Cleave",
@@ -277,5 +334,6 @@ const STATS = {
   accuracy: { icon: "🎯", name: "Accuracy" },
   attackRange: { icon: "🏹", name: "Attack range" },
   healing: { icon: "💚", name: "Healing" },
+  poison: { icon: "☠️", name: "Poison damage each turn" },
   fire: { icon: "🔥", name: "Fire" },
 };

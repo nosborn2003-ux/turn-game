@@ -16,6 +16,7 @@ const PROGRESS_KEY = "turn-game-progress";
 const RUN_KEY = "turn-game-run";
 const RUN_VERSION = 3; // raise this when a change to the game breaks saved runs
 
+const TERRAIN = { river: RIVER, bushes: BUSHES }; // by the name each has in `level`
 const TUTORIAL_KEY = "turn-game-tutorial-done";
 const MET_KEY = "turn-game-enemies-met"; // the enemy types already introduced
 
@@ -104,7 +105,7 @@ let hero; // the player's fighter, including upgrades
 let ownedUpgrades; // ids, in the order they were picked, repeated for each level
 let levelIndex;
 let runStats; // { damageDealt, defeatedBy }
-let level; // the current one: { enemies, river }, and for the tutorial { rocks, upgrades }
+let level; // the current one: { enemies, river, bushes }, and for the tutorial { rocks, upgrades }
 let isTutorial = false; // the tutorial is a practice run, which is never saved
 let hint; // the current step, a key of HINTS
 let shownHints; // the steps whose pop-up has been shown
@@ -117,6 +118,9 @@ let health;
 let position;
 let rocks; // tiles with a rock on them
 let fire; // the tiles on fire, which burn the hero on each of the dragon's turns
+let poison; // while the hero is poisoned: { turns, damage, slow, cause }
+let heroSeenAt; // where the enemies think the hero is, which bushes can make wrong
+let revealedIds; // enemies whose place in a bush is known, as they acted since they last moved
 let cooldowns; // turns until each of the player's attacks is ready again
 let round; // goes up each time the player's turn comes round
 let turn; // id of the fighter whose turn it is, or "over"
@@ -269,6 +273,9 @@ function startLevel(index) {
 // Clears what is left of the previous level.
 function resetLevel() {
   fire = [];
+  poison = null;
+  heroSeenAt = position.player;
+  revealedIds = [];
   cooldowns = {};
   round = 0;
   outcome = null;
@@ -281,17 +288,17 @@ function resetLevel() {
   hasLooked = false;
 }
 
-// Explains the enemies, and the river, that the player has not met before, once
+// Explains the enemies, and the terrain, that the player has not met before, once
 // per browser. The tutorial has its own hints instead.
 function introduceEnemies() {
   const types = newEnemyTypes();
   if (types.length === 0) return;
   const rows = types.flatMap((type) => {
-    const { sprite, name, about } = type === "river" ? RIVER : ENEMY_TYPES[type];
+    const { sprite, name, about } = TERRAIN[type] ?? ENEMY_TYPES[type];
     return [createElement("dt", "", createElement("span", "icon", sprite), name), createElement("dd", "", about)];
   });
   let title = types.length === 1 ? "New enemy" : "New enemies";
-  if (types.includes("river")) title = types.length === 1 ? "New terrain" : "New in this level";
+  if (types.some((type) => type in TERRAIN)) title = types.length === 1 ? "New terrain" : "New in this level";
   showPopup(title, [createElement("dl", "", ...rows)], "Got it");
 }
 
@@ -305,7 +312,8 @@ function showPopup(title, content, buttonText) {
 function newEnemyTypes() {
   if (isTutorial) return [];
   const met = metEnemyTypes();
-  const present = [...(level.river ? ["river"] : []), ...level.enemies.map(({ type }) => type)];
+  const terrain = Object.keys(TERRAIN).filter((type) => level[type]);
+  const present = [...terrain, ...level.enemies.map(({ type }) => type)];
   return [...new Set(present)].filter((type) => !met.includes(type));
 }
 
@@ -440,17 +448,47 @@ function generateLevel(index) {
   while (enemies.length > 1 && estimateToll(enemies) > RUN.maxToll * hero.maxHealth) enemies.pop();
 
   const { from, alwaysUntil, chance } = RUN.river;
-  const hasRiver = number >= from && (number <= alwaysUntil || Math.random() < chance);
-  return {
-    enemies,
-    river: hasRiver ? generateRiver() : null,
-  };
+  const { forest } = RUN;
+  const isForest = number >= forest.from && number <= forest.alwaysUntil;
+  const riverChance = isForest ? forest.riverChance : chance;
+  const hasRiver = number >= from && (number <= alwaysUntil || Math.random() < riverChance);
+  const hasBushes = isForest || (number > forest.alwaysUntil && Math.random() < forest.chance);
+  const river = hasRiver ? generateRiver() : null;
+  const taken = [hero.start, ...enemies.map(({ start }) => start), ...(river ? [...river.water, ...river.bridges] : [])];
+  return { enemies, river, bushes: hasBushes ? generateBushes(taken) : null };
+}
+
+// A few groups of bushes, apart from each other and on tiles that aren't `taken`.
+function generateBushes(taken) {
+  const { groups, groupSize } = RUN.forest;
+  const free = allTiles().filter((tile) => !includesTile(taken, tile));
+  let bushes;
+  // A group can get boxed in, so it tries again until all of them fit.
+  for (let tries = 0; tries < 50 && bushes?.length !== groups * groupSize; tries++) {
+    bushes = [];
+    for (let i = 0; i < groups; i++) bushes.push(...growGroup(free, bushes, groupSize));
+  }
+  return bushes;
+}
+
+// Tiles next to each other, which don't touch the `others`.
+function growGroup(free, others, size) {
+  const open = shuffled(free.filter((tile) => others.every((other) => distance(other, tile) > 1)));
+  const group = open.slice(0, 1);
+  const touching = (tile) => group.filter((other) => distance(other, tile) === 1).length;
+  while (group.length < size) {
+    const edge = shuffled(open.filter((tile) => !includesTile(group, tile) && touching(tile) > 0));
+    if (edge.length === 0) break;
+    // Prefers tiles that touch more of the group, for a clump and not a line.
+    group.push(edge.slice(0, 3).sort((a, b) => touching(b) - touching(a))[0]);
+  }
+  return group;
 }
 
 // A river from the left edge to the right one, as { water, bridges }. Wherever it
 // moves up or down a row, both rows have water, so that it has no gaps.
 function generateRiver() {
-  const { topRow, bottomRow, bridges: bridgeCount } = RUN.river;
+  const { topRow, bottomRow, bridges: bridgeCount, wideBridgeChance } = RUN.river;
   while (true) {
     const water = [];
     const crossings = []; // where a bridge would have land on both sides
@@ -469,6 +507,11 @@ function generateRiver() {
       if (isApart && bridges.length < bridgeCount) bridges.push(tile);
     }
     if (bridges.length === bridgeCount) {
+      // Some are two tiles wide, where the river runs straight.
+      for (const { row, col } of [...bridges]) {
+        const beside = crossings.filter((tile) => tile.row === row && Math.abs(tile.col - col) === 1);
+        if (beside.length > 0 && Math.random() < wideBridgeChance) bridges.push(shuffled(beside)[0]);
+      }
       return { water: water.filter((tile) => !includesTile(bridges, tile)), bridges };
     }
   }
@@ -543,6 +586,9 @@ function saveRun() {
     position,
     rocks,
     fire,
+    poison,
+    heroSeenAt,
+    revealedIds,
     cooldowns,
     round,
     outcome,
@@ -570,6 +616,7 @@ function resumeRun() {
     if (Object.keys(fighters).join() !== Object.keys(saved.health).join()) return false;
     ({ health, position, rocks, fire, cooldowns, round, outcome } = saved);
     ({ upgradeChoices, targetId, runStats } = saved);
+    ({ heroSeenAt = position.player, revealedIds = [], poison = null } = saved);
     for (const id of Object.keys(health)) health[id] = Math.min(health[id], fighters[id].maxHealth);
     turn = outcome === null ? "player" : "over";
     hasMoved = false;
@@ -625,6 +672,7 @@ function startTurn(fighterId) {
   turn = fighterId;
   hasMoved = false;
   tappedTile = null;
+  noticeHero();
   if (turn === "player") {
     round++;
     for (const id of Object.keys(cooldowns)) cooldowns[id] = Math.max(0, cooldowns[id] - 1);
@@ -636,6 +684,15 @@ function startTurn(fighterId) {
 }
 
 function endTurn() {
+  if (turn === "player" && poison) {
+    const { damage, cause } = poison;
+    poison = poison.turns > 1 ? { ...poison, turns: poison.turns - 1 } : null;
+    damageFighter("player", damage, cause);
+    if (checkLevelOver()) {
+      render();
+      return;
+    }
+  }
   const order = Object.keys(fighters);
   let next = order.indexOf(turn);
   do {
@@ -720,6 +777,48 @@ function isBridge(tile) {
   return includesTile(level.river?.bridges ?? [], tile);
 }
 
+function isBush(tile) {
+  return includesTile(level.bushes ?? [], tile);
+}
+
+// Whether the fighter could see somebody on tile `to` from tile `from`. Bushes hide
+// those inside, except from close by.
+function canSee(fighterId, from, to) {
+  return !isBush(to) || distance(from, to) <= BUSH_SIGHT || Boolean(fighters[fighterId].seesIntoBushes);
+}
+
+function isInSight(enemyId) {
+  return canSee("player", position.player, position[enemyId]);
+}
+
+// The living fighter on a tile, as far as the player knows.
+function knownFighterAt(tile) {
+  const id = livingFighterAt(tile);
+  return id && isKnown(id) ? id : undefined;
+}
+
+function isKnown(fighterId) {
+  return fighterId === "player" || isInSight(fighterId) || revealedIds.includes(fighterId);
+}
+
+// Acting from a bush shows the other side where you are, but you stay protected.
+function reveal(fighterId) {
+  if (fighterId === "player") heroSeenAt = position.player;
+  else if (!revealedIds.includes(fighterId)) revealedIds.push(fighterId);
+}
+
+// Updates where the enemies think the hero is, now that it has walked along `path`.
+// What one enemy sees, they all know. Once they have lost the hero, they search the
+// closest bush that none of them can see into.
+function noticeHero(path = [position.player]) {
+  const isSeen = (tile) => enemyIds().some((id) => isAlive(id) && canSee(id, position[id], tile));
+  heroSeenAt = path.findLast(isSeen) ?? heroSeenAt;
+  if (sameTile(heroSeenAt, position.player) || !isSeen(heroSeenAt)) return;
+  const unseen = shuffled((level.bushes ?? []).filter((tile) => !isSeen(tile)));
+  unseen.sort((a, b) => distance(a, heroSeenAt) - distance(b, heroSeenAt));
+  heroSeenAt = unseen[0] ?? position.player;
+}
+
 function canCrossWater(fighterId) {
   const { swims, flies } = fighters[fighterId];
   return Boolean(swims || flies);
@@ -775,8 +874,8 @@ function generateRocks() {
   const starts = Object.values(position);
   const { water, bridges } = level.river ?? { water: [], bridges: [] };
   const keepClear = [...starts, ...bridges];
-  const free = allTiles().filter((tile) => !isWater(tile) && keepClear.every((other) => distance(other, tile) > 1));
-  const count = level.river ? RUN.river.rocks : ROCK_COUNT;
+  const free = allTiles().filter((tile) => !isWater(tile) && !isBush(tile) && keepClear.every((other) => distance(other, tile) > 1));
+  const count = level.river ? RUN.river.rocks : level.bushes ? RUN.forest.rocks : ROCK_COUNT;
   const openTiles = GRID_SIZE * GRID_SIZE - count - water.length;
 
   rocks = []; // so that the last level's rocks do not get in the way
@@ -786,17 +885,31 @@ function generateRocks() {
   }
 }
 
-// Tiles the fighter can be on after moving, starting with its current one.
+function moveRangeOf(fighterId) {
+  const slow = fighterId === "player" && poison ? poison.slow : 0;
+  return Math.max(1, fighters[fighterId].moveRange - slow);
+}
+
+// Tiles the fighter can be on after moving, starting with its current one. For the
+// hero, enemies it doesn't know about are not left out.
 function reachableTiles(fighterId) {
-  const others = Object.keys(fighters).filter((id) => id !== fighterId && isAlive(id));
+  const isInTheWay = (id) => id !== fighterId && isAlive(id) && (fighterId !== "player" || isKnown(id));
+  const others = Object.keys(fighters).filter(isInTheWay);
   const blocked = others.map((id) => position[id]);
-  return walkableTiles(position[fighterId], fighters[fighterId].moveRange, blocked, canCrossWater(fighterId));
+  return walkableTiles(position[fighterId], moveRangeOf(fighterId), blocked, canCrossWater(fighterId));
 }
 
 // ---- Attacks ----
 
-function damageOf(fighter, attack) {
-  return Math.round(fighter.attack * attack.multiplier);
+// The damage of an attack from tile `from`, if that is known.
+function damageOf(fighter, attack, from) {
+  const bonus = from && isBush(from) ? (fighter.bushMultiplier ?? 1) : 1;
+  return Math.round(fighter.attack * attack.multiplier * bonus);
+}
+
+// What an attack's poison does each turn.
+function poisonDamageOf(fighter, attack) {
+  return Math.round(fighter.attack * attack.poison.multiplier);
 }
 
 function isInReach(attack, from, to) {
@@ -811,6 +924,7 @@ function readyAttacks(fighterId) {
 
 // Ids of the fighter's ready attacks that can hit tile `to` from tile `from`.
 function attacksReaching(fighterId, from, to) {
+  if (!canSee(fighterId, from, to)) return [];
   const { attacks } = fighters[fighterId];
   return readyAttacks(fighterId).filter((id) => isInReach(attacks[id], from, to));
 }
@@ -827,11 +941,40 @@ function threatenedTiles(enemyId) {
   return allTiles().filter((tile) => stops.some((stop) => attacksReaching(enemyId, stop, tile).length > 0));
 }
 
+// The enemies a bouncing attack hits: the first, then each time the closest one that
+// is in reach of the last and hasn't been hit yet.
+function chainFrom(firstId, bounce) {
+  const chain = [firstId];
+  while (true) {
+    const last = position[chain.at(-1)];
+    const next = enemyIds()
+      .filter((id) => isAlive(id) && !chain.includes(id) && isInReach({ range: bounce }, last, position[id]))
+      .sort((a, b) => distance(last, position[a]) - distance(last, position[b]))[0];
+    if (!next) return chain;
+    chain.push(next);
+  }
+}
+
+// Hits one enemy after another, for as long as it doesn't miss.
+function performChain(attackerId, attack, [victimId, ...others], onDone, from = position[attackerId]) {
+  reveal(attackerId);
+  isAnimating = true;
+  render();
+  const duration = showShot(attack.effect, from, position[victimId]);
+  later(() => {
+    isAnimating = false;
+    const hasHit = strike(attackerId, attack, victimId);
+    if (hasHit && others.length > 0) performChain(attackerId, attack, others, onDone, position[victimId]);
+    else if (!checkLevelOver()) onDone();
+  }, duration);
+}
+
 function performAttack(attackerId, attackId, victimIds, onDone) {
   const attack = fighters[attackerId].attacks[attackId];
   const from = position[attackerId];
   const targets = victimIds.map((id) => position[id]);
 
+  reveal(attackerId);
   isAnimating = true;
   render();
   const duration = attack.effect === "lunge" ? showLunge(from, targets) : showShot(attack.effect, from, targets[0]);
@@ -855,11 +998,15 @@ function strike(attackerId, attack, victimId) {
     return false;
   }
 
-  const damage = damageOf(attacker, attack);
+  const damage = damageOf(attacker, attack, position[attackerId]);
   const isAdjacent = distance(position[attackerId], position[victimId]) === 1;
   showShake(position[victimId]);
   damageFighter(victimId, damage, `${attacker.name}'s ${attack.name}`);
   if (!isAlive(victimId) && isAdjacent) healFighter(attackerId, attacker.healOnKill ?? 0);
+  if (attack.poison) {
+    const { turns, slow } = attack.poison;
+    poison = { turns, slow, damage: poisonDamageOf(attacker, attack), cause: `${attacker.name}'s poison` };
+  }
   return true;
 }
 
@@ -934,7 +1081,11 @@ function moveFighter(fighterId, destination, onArrival) {
   tappedTile = null;
   const path = [];
   for (let tile = destination; tile !== null; tile = tile.previous) path.unshift(tile);
-  animateMoves([{ id: fighterId, path }], STEP_MS, onArrival);
+  if (path.length > 1) revealedIds = revealedIds.filter((id) => id !== fighterId);
+  animateMoves([{ id: fighterId, path }], STEP_MS, () => {
+    noticeHero(fighterId === "player" ? path : undefined);
+    onArrival();
+  });
 }
 
 // Moves fighters along their paths, all at once, then calls `onDone`.
@@ -969,7 +1120,12 @@ function playerMove(tile) {
   if (!canPlayerAct() || hasMoved) return;
   const destination = reachableTiles("player").find((other) => sameTile(other, tile));
   if (!destination || destination.steps === 0) return;
-  moveFighter("player", destination, () => {
+  // Walking into an enemy hidden in a bush stops the hero in front of it.
+  let end = destination;
+  for (let step = destination; step.previous; step = step.previous) {
+    if (livingFighterAt(step)) end = step.previous;
+  }
+  moveFighter("player", end, () => {
     updateTarget();
     if (enemyIds().some((id) => playerAttacksOn(id).length > 0)) {
       render();
@@ -987,27 +1143,28 @@ function playerAttack(attackId) {
   const victimIds = attack.hitsAll
     ? enemyIds().filter((id) => isAlive(id) && isInReach(attack, position.player, position[id]))
     : [targetId];
-  performAttack("player", attackId, victimIds, endTurn);
+  if (attack.bounce) performChain("player", attack, chainFrom(targetId, attack.bounce), endTurn);
+  else performAttack("player", attackId, victimIds, endTurn);
 }
 
 function selectTarget(enemyId) {
-  if (!canPlayerAct() || !isAlive(enemyId)) return;
+  if (!canPlayerAct() || !isAlive(enemyId) || !isInSight(enemyId)) return;
   targetId = enemyId;
   render();
 }
 
 // Keeps the chosen target while it can be attacked. Otherwise switches to the
-// closest enemy that can be, or failing that, the closest one alive.
+// closest enemy that can be, or failing that, the closest one in sight, if any.
 function updateTarget() {
   if (targetId !== null && playerAttacksOn(targetId).length > 0) return;
   const byDistance = enemyIds()
-    .filter(isAlive)
+    .filter((id) => isAlive(id) && isInSight(id))
     .sort((a, b) => distance(position.player, position[a]) - distance(position.player, position[b]));
   const attackable = byDistance.find((id) => playerAttacksOn(id).length > 0);
   if (attackable) {
     targetId = attackable;
-  } else if (targetId === null || !isAlive(targetId)) {
-    targetId = byDistance[0];
+  } else if (!byDistance.includes(targetId)) {
+    targetId = byDistance[0] ?? null;
   }
 }
 
@@ -1046,16 +1203,19 @@ function enemyAct(onDone) {
 function chooseEnemyTile(enemyId) {
   const tiles = reachableTiles(enemyId);
   const healTiles = tiles.filter((tile) => findPatient(enemyId, tile));
-  const attackTiles = tiles.filter((tile) => attacksReaching(enemyId, tile, position.player).length > 0);
+  const attackTiles = tiles.filter((tile) => attacksReaching(enemyId, tile, heroSeenAt).length > 0);
   const usefulTiles = healTiles.length > 0 ? healTiles : attackTiles;
   if (usefulTiles.length > 0) {
     if (!fighters[enemyId].keepsDistance) return usefulTiles[0];
-    const farthest = Math.max(...usefulTiles.map((tile) => distance(tile, position.player)));
-    return usefulTiles.find((tile) => distance(tile, position.player) === farthest);
+    // From inside a bush if it can, where the hero can't hit it from afar.
+    const hiddenTiles = usefulTiles.filter((tile) => isBush(tile) && distance(tile, heroSeenAt) > BUSH_SIGHT);
+    const safeTiles = hiddenTiles.length > 0 ? hiddenTiles : usefulTiles;
+    const farthest = Math.max(...safeTiles.map((tile) => distance(tile, heroSeenAt)));
+    return safeTiles.find((tile) => distance(tile, heroSeenAt) === farthest);
   }
 
   // Out of reach: get as close as possible to the player, by the way it can go.
-  const walks = walkableTiles(position.player, Infinity, [], canCrossWater(enemyId));
+  const walks = walkableTiles(heroSeenAt, Infinity, [], canCrossWater(enemyId));
   const stepsLeft = (tile) => walks.find((other) => sameTile(other, tile)).steps;
   const shortest = Math.min(...tiles.map(stepsLeft));
   return tiles.find((tile) => stepsLeft(tile) === shortest);
@@ -1073,6 +1233,8 @@ function findPatient(enemyId, from) {
 
 function performHeal(healerId, patientId, onDone) {
   const { heal } = fighters[healerId];
+  reveal(healerId);
+  reveal(patientId);
   isAnimating = true;
   render();
   const duration = showShot(heal.effect, position[healerId], position[patientId]);
@@ -1083,17 +1245,20 @@ function performHeal(healerId, patientId, onDone) {
   }, duration);
 }
 
-// Sets fire to the ground around the hero, and to some tiles next to the fire so
-// that it spreads. Water does not burn, which makes a river a firebreak.
+// Sets fire to the ground around where the hero seems to be, and to some tiles next
+// to the fire so that it spreads. Bushes burn down. Water does not burn, which makes
+// a river a firebreak.
 function spreadFire() {
   const { fire: blast } = fighters[turn];
+  noticeHero();
   const open = allTiles().filter((tile) => !isRock(tile) && !isWater(tile) && !includesTile(fire, tile));
-  const around = open.filter((tile) => distance(tile, position.player) <= blast.radius);
+  const around = open.filter((tile) => distance(tile, heroSeenAt) <= blast.radius);
   const edge = open.filter((tile) => !includesTile(around, tile) && fire.some((other) => distance(other, tile) === 1));
   const spread = blast.spread + blast.spreadGrowth * (round - 1);
   const lit = [...around, ...shuffled(edge).slice(0, spread)];
   if (lit.length === 0) return;
   fire = [...fire, ...lit];
+  if (level.bushes) level = { ...level, bushes: level.bushes.filter((tile) => !includesTile(lit, tile)) };
   for (const tile of lit) showFlame(tile);
 }
 
@@ -1138,7 +1303,8 @@ function showWalk(fighterId, path, stepMs) {
   const start = tileCentre(path[0]);
   const keyframes = path.map((tile) => {
     const { x, y } = tileCentre(tile);
-    return { transform: `translate(-50%, -50%) translate(${x - start.x}px, ${y - start.y}px)` };
+    const opacity = fighterId === "player" || canSee("player", position.player, tile) ? 1 : 0;
+    return { opacity, transform: `translate(-50%, -50%) translate(${x - start.x}px, ${y - start.y}px)` };
   });
   const duration = (path.length - 1) * stepMs;
   // The caller removes the walker on arrival; endDelay keeps it visible until then.
@@ -1262,9 +1428,10 @@ function createStat(statId, value) {
 }
 
 // The damage, range, and accuracy unless it always hits, of one of the fighter's attacks.
-function createAttackStats(fighter, attack) {
-  const stats = [createStat("attack", damageOf(fighter, attack))];
+function createAttackStats(fighter, attack, from) {
+  const stats = [createStat("attack", damageOf(fighter, attack, from))];
   if (attack.hitChance < 1) stats.push(createStat("accuracy", `${Math.round(attack.hitChance * 100)}%`));
+  if (attack.poison) stats.push(createStat("poison", poisonDamageOf(fighter, attack)));
   return createElement("span", "stats", ...stats, createStat("attackRange", attack.range));
 }
 
@@ -1326,7 +1493,10 @@ function render() {
 function renderPlayerCard() {
   const share = health.player / hero.maxHealth;
   const fill = playerCardEl.querySelector(".fill");
-  playerCardEl.querySelector(".health").replaceChildren(createStat("health", `${health.player}/${hero.maxHealth}`));
+  const states = [createStat("health", `${health.player}/${hero.maxHealth}`)];
+  if (poison) states.unshift(createStat("poison", poison.damage), " ");
+  playerCardEl.querySelector(".health").replaceChildren(...states);
+  playerCardEl.querySelector("header .stats").replaceChildren(createStat("moveRange", moveRangeOf("player")));
   fill.style.width = `${share * 100}%`;
   fill.classList.toggle("low", share <= 0.3);
   playerCardEl.firstElementChild.classList.toggle("active", turn === "player");
@@ -1335,6 +1505,10 @@ function renderPlayerCard() {
 // Describes the enemy the player has selected.
 function renderTargetCard() {
   targetCardEl.hidden = turn === "over";
+  // Keeps its place while there is no enemy in sight, so that nothing jumps around.
+  const isShowing = targetId !== null && isInSight(targetId);
+  targetCardEl.style.visibility = isShowing ? "" : "hidden";
+  if (!isShowing) return;
   const fighter = fighters[targetId];
   const stats = createElement(
     "span",
@@ -1353,28 +1527,30 @@ function renderBoard() {
   [...boardEl.children].forEach((tileEl, index) => {
     const tile = tileAt(index);
     // Defeated enemies leave the board; the hero stays, greyed out.
-    const occupant = livingFighterAt(tile) ?? (sameTile(position.player, tile) ? "player" : undefined);
+    const occupant = knownFighterAt(tile) ?? (sameTile(position.player, tile) ? "player" : undefined);
     const isEnemy = occupant !== undefined && occupant !== "player";
+    const isTargetable = isEnemy && isInSight(occupant);
     const isReachable = includesTile(reachable, tile);
     const isBurning = includesTile(fire, tile);
 
     let label = `Row ${tile.row + 1}, column ${tile.col + 1}`;
     if (occupant) label += `, ${fighters[occupant].name}`;
-    if (isEnemy) label += occupant === targetId ? ", current target" : ", select as target";
+    if (isTargetable) label += occupant === targetId ? ", current target" : ", select as target";
     if (isRock(tile)) label += ", rock";
     if (isWater(tile)) label += ", water";
     if (isBridge(tile)) label += ", bridge";
+    if (isBush(tile)) label += ", bush";
     if (isBurning) label += ", on fire";
     if (isReachable) label += ", move here";
 
-    let text = isBurning ? STATS.fire.icon : "";
+    let text = isBurning ? STATS.fire.icon : isBush(tile) ? BUSHES.sprite : "";
     if (occupant && !movingIds.includes(occupant)) text = fighters[occupant].sprite;
 
     tileEl.firstChild.textContent = text;
     tileEl.setAttribute("aria-label", label);
-    tileEl.disabled = !(isReachable || (isEnemy && canPlayerAct()));
+    tileEl.disabled = !(isReachable || (isTargetable && canPlayerAct()));
     // The health bar at the bottom of the tile.
-    const hasBar = occupant !== undefined && isAlive(occupant) && !movingIds.includes(occupant);
+    const hasBar = occupant !== undefined && (!isEnemy || isTargetable) && isAlive(occupant) && !movingIds.includes(occupant);
     const share = hasBar ? health[occupant] / fighters[occupant].maxHealth : 0;
     tileEl.style.setProperty("--health", share);
     tileEl.classList.toggle("has-health", hasBar);
@@ -1382,6 +1558,8 @@ function renderBoard() {
     tileEl.classList.toggle("rock", isRock(tile));
     tileEl.classList.toggle("water", isWater(tile));
     tileEl.classList.toggle("bridge", isBridge(tile));
+    tileEl.classList.toggle("bush", isBush(tile));
+    tileEl.classList.toggle("glimpsed", isEnemy && !isTargetable && !movingIds.includes(occupant));
     tileEl.classList.toggle("burning", isBurning);
     tileEl.classList.toggle("reachable", isReachable);
     tileEl.classList.toggle("boss", isEnemy && Boolean(fighters[occupant].isBoss));
@@ -1425,11 +1603,11 @@ function renderPreviews() {
 function pointedAt() {
   if (isTouch) {
     if (!tappedTile) return {};
-    const occupant = livingFighterAt(tappedTile);
+    const occupant = knownFighterAt(tappedTile);
     return occupant ? { enemyId: occupant } : { moveTile: tappedTile };
   }
   for (const state of [":hover", ":focus-visible"]) {
-    const enemyId = enemyIds().find((id) => isAlive(id) && tileElement(position[id]).matches(state));
+    const enemyId = enemyIds().find((id) => isAlive(id) && isKnown(id) && tileElement(position[id]).matches(state));
     if (enemyId) return { enemyId };
     const moveEl = boardEl.querySelector(`.reachable${state}`);
     if (moveEl) return { moveTile: tileAt([...boardEl.children].indexOf(moveEl)) };
@@ -1450,6 +1628,7 @@ function renderControls() {
   for (const button of attacksEl.children) {
     const id = button.dataset.attack;
     button.disabled = !attacks.includes(id);
+    button.querySelector(".stats").replaceWith(createAttackStats(hero, hero.attacks[id], position.player));
     button.querySelector(".problem").textContent = canPlayerAct() && button.disabled ? attackProblem(id) : "";
   }
   attacksEl.hidden = isOver;
@@ -1467,11 +1646,12 @@ function statusText() {
   if (outcome === "cleared" && isChapterEnd(levelIndex)) return "🐲 Dragon defeated! Choose an upgrade";
   if (outcome === "cleared") return `Level ${levelIndex + 1} cleared! Choose an upgrade`;
   if (turn !== "player") return `${fighters[turn].name}'s turn...`;
-  if (tappedTile && !livingFighterAt(tappedTile)) return "Tap again to move here";
+  if (tappedTile && !knownFighterAt(tappedTile)) return "Tap again to move here";
   return hasMoved ? "Attack or end your turn" : "Move or attack";
 }
 
 function attackProblem(attackId) {
+  if (targetId === null) return "No enemy in sight";
   const attack = hero.attacks[attackId];
   const wait = cooldowns[attackId];
   if (wait) return `Ready in ${wait} ${wait === 1 ? "turn" : "turns"}`;
@@ -1523,7 +1703,7 @@ function renderUpgrades() {
 // ---- Setup ----
 
 function onTileClick(tile) {
-  const occupant = livingFighterAt(tile);
+  const occupant = knownFighterAt(tile);
   const isSecondTap = tappedTile !== null && sameTile(tappedTile, tile);
   if (isTouch) tappedTile = tile;
 

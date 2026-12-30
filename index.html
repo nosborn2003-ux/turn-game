@@ -61,6 +61,8 @@
     .tile.rock { background: #6b7280; border-radius: 40% 45% 30% 35%; }
     .tile.water { background: #0f4a5c; }
     .tile.bridge { background: #7d5c3a; }
+    .tile.bush { background: #2c5a3a; }
+    .tile.glimpsed .sprite { opacity: 0.45; }
     .tile:hover:enabled { background: #3a4559; }
     .tile.reachable { background: #3c6496; }
     .tile.burning { background: #8a4a1c; }
@@ -82,11 +84,12 @@
 
     #effects { position: absolute; inset: 0; pointer-events: none; }
     #effects div { position: absolute; }
-    .fireball, .arrow, .spark { display: grid; place-items: center; }
+    .fireball, .arrow, .spark, .screech { display: grid; place-items: center; }
     .fireball::before { content: ""; width: 38%; height: 38%; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 10px 5px #ff8a2b, -9px 0 12px 3px #ff4d1acc, -18px 0 12px 0 #ff4d1a77; }
     .arrow::before { content: ""; width: 75%; height: 3px; border-radius: 2px; background: linear-gradient(to right, #fff 25%, #c89b62 25%); }
     .arrow::after { content: ""; position: absolute; right: 4%; border: 5px solid transparent; border-left: 8px solid #e8edf2; border-right: 0; }
     .spark::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #7ff0d0; box-shadow: 0 0 12px 4px #7ff0d0; }
+    .screech::before { content: ""; width: 80%; height: 80%; border-radius: 50%; background: repeating-radial-gradient(circle at 0 50%, transparent 0 5px, #ffe9a8 5px 7px); clip-path: polygon(0 50%, 100% 0, 100% 100%); filter: drop-shadow(0 0 3px #ffe9a8); }
     .slash { box-sizing: border-box; border-radius: 50%; border: 4px solid transparent; border-right-color: #fff; filter: drop-shadow(0 0 4px #ffd56e); }
     .walker { font-size: 1.5rem; line-height: 1; }
     .flame { font-size: 1.5rem; line-height: 1; }
@@ -315,7 +318,7 @@
   </main>
 
   <!-- Raise both numbers whenever either file changes, or browsers may mix old and new ones. -->
-  <script src="config.js?v=1"></script>
-  <script src="game.js?v=1"></script>
+  <script src="config.js?v=2"></script>
+  <script src="game.js?v=2"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const CAUTION = { careful: 1, mid: 0.65, bold: 0.35, reckless: 0 }[playerName];
 if (CAUTION === undefined) throw Error(`unknown player "${playerName}"`);
 if (tweak.length > 0) eval(tweak.join(":"));
 
-const SMART_PICKS = ["epicBlade", "blade", "vitality", "steady", "vampire", "cleave", "knockback", "longShot", "boots"];
+const SMART_PICKS = ["epicBlade", "blade", "vitality", "steady", "vampire", "chain", "cleave", "knockback", "ambush", "longShot", "boots"];
 const MAX_TURNS = 120; // a fight longer than this counts as stuck
 const startedAt = Date.now();
 const secondsSpent = () => (Date.now() - startedAt) / 1000;
@@ -47,13 +47,14 @@ function pushResult(id, from, tiles) {
   return { tile, isSlammed: false };
 }
 
-function choosePlay() {
-  const alive = enemyIds().filter(isAlive);
+// `stay` leaves out moving, for when the move has been made.
+function choosePlay(stay = false) {
+  const alive = enemyIds().filter((id) => isAlive(id) && isKnown(id));
   const home = position.player;
   const threats = {};
   for (const id of alive) {
     const attacks = Object.values(fighters[id].attacks);
-    const total = attacks.reduce((sum, attack) => sum + damageOf(fighters[id], attack) * attack.hitChance, 0);
+    const total = attacks.reduce((sum, attack) => sum + (damageOf(fighters[id], attack) + (attack.poison ? attack.poison.turns * poisonDamageOf(fighters[id], attack) : 0)) * attack.hitChance, 0);
     threats[id] = { tiles: new Set(threatenedTiles(id).map(tileKey)), damage: total / attacks.length };
   }
   const burning = new Set(fire.map(tileKey));
@@ -73,16 +74,19 @@ function choosePlay() {
   // With a river in between, what counts is the way across a bridge.
   const walks = level.river ? alive.map((id) => new Map(walkableTiles(position[id]).map((tile) => [tileKey(tile), tile.steps]))) : null;
   const stepsTo = (tile) => walks.map((steps) => steps.get(tileKey(tile)) ?? Infinity);
-  for (const tile of reachableTiles("player")) {
+  // With nobody in sight, it goes to look in the closest bush.
+  const hideouts = (level.bushes ?? []).filter((tile) => !canSee("player", home, tile));
+  const goals = alive.length > 0 ? alive.map((id) => position[id]) : hideouts;
+  for (const tile of reachableTiles("player").slice(0, stay ? 1 : undefined)) {
     position.player = tile;
-    const base = -0.4 * Math.min(20, ...(walks ? stepsTo(tile) : alive.map((id) => distance(tile, position[id]))));
+    const base = -0.4 * Math.min(20, ...(walks && alive.length > 0 ? stepsTo(tile) : goals.map((goal) => distance(tile, goal))));
     consider({ tile, score: base - CAUTION * danger(tile) });
     for (const enemyId of alive) {
       for (const attackId of playerAttacksOn(enemyId)) {
         const attack = hero.attacks[attackId];
         const { hitChance } = attack;
-        const damage = damageOf(hero, attack);
-        const victims = attack.hitsAll ? alive.filter((id) => isInReach(attack, tile, position[id])) : [enemyId];
+        const damage = damageOf(hero, attack, tile);
+        const victims = attack.bounce ? chainFrom(enemyId, attack.bounce) : attack.hitsAll ? alive.filter((id) => isInReach(attack, tile, position[id])) : [enemyId];
         let value = 0;
         let deadId = null;
         for (const id of victims) {
@@ -122,8 +126,12 @@ function playLevel(onTurn = () => {}) {
   while (turn !== "over" && turns < MAX_TURNS) {
     turns++;
     onTurn();
-    const { tile, enemyId, attackId } = choosePlay();
-    if (tile.steps > 0) playerMove(tile);
+    let { tile, enemyId, attackId } = choosePlay();
+    if (tile.steps > 0) {
+      playerMove(tile);
+      // It may see more from there, or have walked into someone.
+      if (turn === "player" && level.bushes) ({ enemyId, attackId } = choosePlay(true));
+    }
     if (turn === "player") {
       if (attackId) {
         selectTarget(enemyId);
